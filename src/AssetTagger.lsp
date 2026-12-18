@@ -666,8 +666,92 @@
   (list mx (1+ lastrow))
 )
 
-(defun LT:collect-details (/ choice done desc loc manufacturer model dn pn commissioning selected)
-  ;; Return seven values plus a list of fields explicitly selected by the user.
+(defun LT:excel-unique-values (ws col / used rows usedcount row cell raw value key keys values)
+  ;; Read the displayed cell text so Excel dates and formatted values appear
+  ;; exactly as the user sees them in the register.
+  (setq used (LT:unwrap (vlax-get-property ws 'UsedRange)))
+  (setq rows (LT:unwrap (vlax-get-property used 'Rows)))
+  (setq usedcount (LT:unwrap (vlax-get-property rows 'Count)))
+  (setq row 2
+        keys nil
+        values nil)
+  (while (<= row usedcount)
+    (setq cell (LT:cell ws row col))
+    (setq raw (vl-catch-all-apply 'vlax-get-property (list cell 'Text)))
+    (if (not (vl-catch-all-error-p raw))
+      (progn
+        (setq value (LT:unwrap raw))
+        (if (and (= (type value) 'STR)
+                 (/= (vl-string-trim " " value) ""))
+          (progn
+            (setq key (strcase (vl-string-trim " " value)))
+            (if (not (member key keys))
+              (progn
+                (setq keys (cons key keys))
+                (setq values (cons (vl-string-trim " " value) values))
+              )
+            )
+          )
+        )
+      )
+    )
+    (setq row (1+ row))
+  )
+  (reverse values)
+)
+
+(defun LT:choose-detail-value (ws col fieldlabel / values i choice idx value result done)
+  ;; Display distinct values already used in this Excel column and let the
+  ;; operator reuse one, type a new one, or skip this field.
+  (setq values (LT:excel-unique-values ws col)
+        i 1
+        result nil
+        done nil)
+  (princ (strcat "\nExisting " fieldlabel " values in this register:"))
+  (if values
+    (progn
+      (foreach value values
+        (princ (strcat "\n  " (itoa i) ") " value))
+        (setq i (1+ i))
+      )
+    )
+    (princ "\n  (No previous values)")
+  )
+  (while (not done)
+    (setq choice
+      (getstring T
+        "\nEnter list number to reuse, N for a new value, or Enter to skip: "
+      )
+    )
+    (cond
+      ((= choice "")
+        (setq done T))
+      ((member (strcase choice) '("N" "NEW"))
+        (setq value (getstring T (strcat "\nEnter " fieldlabel ": ")))
+        (setq result (list T value)
+              done T))
+      ((and (= choice (itoa (atoi choice)))
+            (> (atoi choice) 0))
+        (setq idx (atoi choice))
+        (if (and values (<= idx (length values)))
+          (progn
+            (setq value (nth (1- idx) values)
+                  result (list T value)
+                  done T)
+          )
+          (princ "\nInvalid list number. Choose a displayed number, N, or Enter.")
+        )
+      )
+      (T
+        (princ "\nEnter a displayed list number, N for a new value, or Enter to skip.")
+      )
+    )
+  )
+  result
+)
+
+(defun LT:collect-details (ws / choice done desc loc manufacturer model dn pn commissioning selected picked)
+  ;; Return seven values plus the explicitly selected fields.
   (setq desc ""
         loc ""
         manufacturer ""
@@ -677,7 +761,7 @@
         commissioning ""
         selected nil
         done nil)
-  (princ "\nChoose the asset details to enter. Select fields one at a time; press Enter or choose Done when finished.")
+  (princ "\nChoose the asset details to enter. Existing unique Excel values are offered for reuse.")
   (while (not done)
     (initget "Description Location Manufacturer Model DNSize PNRating Commissioning Done")
     (setq choice
@@ -689,30 +773,73 @@
       ((or (null choice) (= (strcase choice) "DONE"))
         (setq done T))
       ((= (strcase choice) "DESCRIPTION")
-        (setq desc (getstring T "\nItem description: "))
-        (if (not (member "DESCRIPTION" selected)) (setq selected (cons "DESCRIPTION" selected))))
+        (setq picked (LT:choose-detail-value ws 4 "item description"))
+        (if picked
+          (progn
+            (setq desc (cadr picked))
+            (if (not (member "DESCRIPTION" selected)) (setq selected (cons "DESCRIPTION" selected)))
+          )
+        )
+      )
       ((= (strcase choice) "LOCATION")
-        (setq loc (getstring T "\nLocation / PHX skid: "))
-        (if (not (member "LOCATION" selected)) (setq selected (cons "LOCATION" selected))))
+        (setq picked (LT:choose-detail-value ws 5 "location / PHX skid"))
+        (if picked
+          (progn
+            (setq loc (cadr picked))
+            (if (not (member "LOCATION" selected)) (setq selected (cons "LOCATION" selected)))
+          )
+        )
+      )
       ((= (strcase choice) "MANUFACTURER")
-        (setq manufacturer (getstring T "\nManufacturer: "))
-        (if (not (member "MANUFACTURER" selected)) (setq selected (cons "MANUFACTURER" selected))))
+        (setq picked (LT:choose-detail-value ws 6 "manufacturer"))
+        (if picked
+          (progn
+            (setq manufacturer (cadr picked))
+            (if (not (member "MANUFACTURER" selected)) (setq selected (cons "MANUFACTURER" selected)))
+          )
+        )
+      )
       ((= (strcase choice) "MODEL")
-        (setq model (getstring T "\nModel: "))
-        (if (not (member "MODEL" selected)) (setq selected (cons "MODEL" selected))))
+        (setq picked (LT:choose-detail-value ws 7 "model"))
+        (if picked
+          (progn
+            (setq model (cadr picked))
+            (if (not (member "MODEL" selected)) (setq selected (cons "MODEL" selected)))
+          )
+        )
+      )
       ((= (strcase choice) "DNSIZE")
-        (setq dn (getstring T "\nDN size (e.g. DN100): "))
-        (if (not (member "DNSIZE" selected)) (setq selected (cons "DNSIZE" selected))))
+        (setq picked (LT:choose-detail-value ws 8 "DN size"))
+        (if picked
+          (progn
+            (setq dn (cadr picked))
+            (if (not (member "DNSIZE" selected)) (setq selected (cons "DNSIZE" selected)))
+          )
+        )
+      )
       ((= (strcase choice) "PNRATING")
-        (setq pn (getstring T "\nPN rating (e.g. PN16): "))
-        (if (not (member "PNRATING" selected)) (setq selected (cons "PNRATING" selected))))
+        (setq picked (LT:choose-detail-value ws 9 "PN rating"))
+        (if picked
+          (progn
+            (setq pn (cadr picked))
+            (if (not (member "PNRATING" selected)) (setq selected (cons "PNRATING" selected)))
+          )
+        )
+      )
       ((= (strcase choice) "COMMISSIONING")
-        (setq commissioning (getstring T "\nDate of commissioning: "))
-        (if (not (member "COMMISSIONING" selected)) (setq selected (cons "COMMISSIONING" selected))))
+        (setq picked (LT:choose-detail-value ws 10 "commissioning date"))
+        (if picked
+          (progn
+            (setq commissioning (cadr picked))
+            (if (not (member "COMMISSIONING" selected)) (setq selected (cons "COMMISSIONING" selected)))
+          )
+        )
+      )
     )
   )
   (list desc loc manufacturer model dn pn commissioning selected)
 )
+
 (defun LT:excel-append (ws row code num tag desc loc manufacturer model dn pn commissioning handle / hcell)
   ;; Asset register fields A:J.
   (LT:setcell ws row 1 code)
