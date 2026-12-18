@@ -207,3 +207,26 @@ The `TAG` command now attempts to attach to the already-running Excel applicatio
 - Each successful tag is saved immediately, so the row should appear in Excel without closing the workbook.
 - AutoCAD no longer closes the workbook or quits Excel after tagging. You can inspect the row while continuing to work.
 - If you see a sharing/permission error, check that the register is not open in another Excel process and that the folder/file is writable.
+
+
+## Duplicate-name / already-open workbook handling (v0.5.1)
+
+The workbook lookup now:
+1. Searches the active Excel instance for an open workbook whose `FullName` matches the drawing register path.
+2. If that property differs, checks the workbook's `Path` and `Name` together.
+3. Reuses the matching open workbook and does not call `SaveAs`.
+4. If the file exists but is not found open, attempts to open the existing file. It never creates a replacement workbook for an existing register.
+5. Before creating a genuinely new register, checks for another open workbook with the same filename. If found, it stops with a clear error rather than invoking a duplicate-name `SaveAs`.
+
+This is intended to prevent the Excel warning about a workbook with the same name already being open.
+
+### Test this case
+
+1. Close any duplicate Excel processes, leaving one Excel application.
+2. Open the exact drawing register file, for example `TestDrawing_AssetRegister.xlsx`.
+3. Leave it open and switch to AutoCAD.
+4. Run `TAG` and insert a bubble.
+5. Verify that the row is added to that already-open workbook and the workbook remains open.
+6. Run `TAG` again and verify that the next number is used.
+
+If the register is open in a separate Excel process that AutoCAD cannot attach to, the routine should now report a connection error rather than create/save another workbook with the same name. For the test, use a single Excel process.
