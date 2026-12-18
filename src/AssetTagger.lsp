@@ -16,7 +16,11 @@
 )
 
 (defun LT:unwrap (v)
-  (if (vlax-variant-p v) (vlax-variant-value v) v)
+  ;; Excel COM object references may be wrapped in VARIANT values.
+  (while (vlax-variant-p v)
+    (setq v (vlax-variant-value v))
+  )
+  v
 )
 
 (defun LT:getcell (ws row col)
@@ -176,15 +180,15 @@
 (defun LT:excel-open (path / app books wb sheets ws newfile)
   (setq newfile (not (findfile path)))
   (setq app (vlax-get-or-create-object "Excel.Application"))
-  (vlax-put-property app 'Visible :vlax-false)
+  (vlax-put-property app 'Visible :vlax-true)
   (vlax-put-property app 'DisplayAlerts :vlax-false)
-  (setq books (vlax-get-property app 'Workbooks))
+  (setq books (LT:unwrap (vlax-get-property app 'Workbooks)))
   (if newfile
-    (setq wb (vlax-invoke-method books 'Add))
-    (setq wb (vlax-invoke-method books 'Open path))
+    (setq wb (LT:unwrap (vlax-invoke-method books 'Add)))
+    (setq wb (LT:unwrap (vlax-invoke-method books 'Open path)))
   )
-  (setq sheets (vlax-get-property wb 'Worksheets))
-  (setq ws (vlax-get-property sheets 'Item 1))
+  (setq sheets (LT:unwrap (vlax-get-property wb 'Worksheets)))
+  (setq ws (LT:unwrap (vlax-get-property sheets 'Item 1)))
   (if newfile
     (progn
       (vlax-put-property ws 'Name "Assets")
@@ -209,9 +213,9 @@
 
 (defun LT:excel-max-and-next-row (ws code / used rows usedcount r c mx lastrow numval)
   ;; UsedRange bounds the scan so an empty register does not trigger a 100000-row loop.
-  (setq used (vlax-get-property ws 'UsedRange))
-  (setq rows (vlax-get-property used 'Rows))
-  (setq usedcount (vlax-get-property rows 'Count))
+  (setq used (LT:unwrap (vlax-get-property ws 'UsedRange)))
+  (setq rows (LT:unwrap (vlax-get-property used 'Rows)))
+  (setq usedcount (LT:unwrap (vlax-get-property rows 'Count)))
   (setq r 2 mx 0 lastrow 1)
   (while (<= r usedcount)
     (setq c (vl-catch-all-apply 'LT:getcell (list ws r 1)))
