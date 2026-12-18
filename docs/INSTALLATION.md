@@ -186,3 +186,24 @@ The operation is relative to the current size of each selected bubble. It does n
 3. Run `TAGRESCALE`, select only one bubble, and enter 0.5. Confirm only that selected bubble shrinks.
 4. Run `TAG` again. Confirm its size still follows the unchanged drawing default (1.5).
 5. Run `TAGSCALE`, press Enter at the new value prompt, and confirm the setting stays unchanged.
+
+
+## Keep Excel open while tagging (v0.5.0)
+
+The `TAG` command now attempts to attach to the already-running Excel application first.
+
+1. Open the drawing-specific `<DWGNAME>_AssetRegister.xlsx` workbook in Excel.
+2. Leave the workbook open. It is fine to switch back to AutoCAD.
+3. Run `TAG` and insert the next bubble.
+4. The routine searches the active Excel instance's Workbooks collection for the matching workbook path.
+5. If found, it writes the new asset row into that same workbook, saves it immediately, and leaves both Excel and the workbook open.
+6. If the workbook is not already open, the routine opens it (or creates it on first use), then leaves it open after saving.
+
+### Notes and limitations
+
+- This reuses the workbook when it is open in the Excel instance that AutoCAD attaches to. Avoid opening the same register in multiple separate Excel processes.
+- The workbook must be writable, not in Protected View, and not opened read-only.
+- Do not leave Excel in cell-edit mode while running `TAG`; press Enter or Escape first.
+- Each successful tag is saved immediately, so the row should appear in Excel without closing the workbook.
+- AutoCAD no longer closes the workbook or quits Excel after tagging. You can inspect the row while continuing to work.
+- If you see a sharing/permission error, check that the register is not open in another Excel process and that the folder/file is writable.
