@@ -69,3 +69,8 @@ When a test fails, report:
 - Whether the Excel workbook was created or changed.
 - Whether Excel was already open.
 - A small non-confidential test DWG if possible.
+
+
+## Excel save compatibility note
+
+The initial implementation attempted to call Excel `Workbook.SaveAs` with only the path and file format. Some Excel COM automation environments require the optional SaveAs argument positions to be supplied explicitly. The current source passes the remaining arguments explicitly and closes the workbook with `SaveChanges = true`.
