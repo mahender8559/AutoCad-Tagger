@@ -74,3 +74,29 @@ When a test fails, report:
 ## Excel save compatibility note
 
 The initial implementation attempted to call Excel `Workbook.SaveAs` with only the path and file format. Some Excel COM automation environments require the optional SaveAs argument positions to be supplied explicitly. The current source passes the remaining arguments explicitly and closes the workbook with `SaveChanges = true`.
+
+
+## Circular P&ID bubble appearance (v0.2.0)
+
+The latest source creates a new attributed block named `LT_ASSET_BUBBLE_V2`:
+- Circle outline.
+- Horizontal divider through the middle, with a short extension to the right.
+- `ASSETCODE` attribute centered in the upper half (example: `TT`).
+- `ASSETNO` attribute centered in the lower half (example: `001`).
+- The complete `LT-TT-001` string remains in the Excel register.
+
+The existing `LT_ASSET_TAG` block from v0.1.x is not overwritten. The new block name is intentional so that old block definitions do not retain the previous single-line appearance. Existing old tags remain in the drawing and are considered when finding the next sequence number.
+
+The asset layer color is changed to ACI 7 (black on a light background / white on a dark background). Existing records are preserved; the handle column is now written as text to avoid Excel converting hexadecimal handles to scientific notation. The creation timestamp uses separate month (`MO`) and minute (`MM`) format tokens.
+
+### v0.2.0 visual test
+
+Use a clean copy of a drawing for the visual test, or continue from the existing test drawing knowing the next TT number may be `002` because the earlier `LT-TT-001` test is already registered.
+
+Expected bubble:
+- Upper half: `TT`
+- Lower half: `002` (or `001` in a clean drawing)
+- Circle and center divider visible
+- Dark linework on a light background
+
+If the bubble is too large or too small relative to the P&ID symbols, report the approximate desired diameter or upload a zoomed-out screenshot showing the tag beside a typical instrument symbol. The current initial diameter is 10 drawing units.
