@@ -117,10 +117,10 @@
       (if
         (and
           (> (strlen suffix) 0)
-          (not (vl-string-search (vl-string-subst "" "0" suffix) ""))
+          (not (wcmatch suffix "*[~0-9]*"))
         )
         (atoi suffix)
-        (atoi suffix)
+        0
       )
     )
     0
@@ -207,21 +207,31 @@
   (list app wb ws)
 )
 
-(defun LT:excel-max-and-next-row (ws code / r c mx lastrow)
+(defun LT:excel-max-and-next-row (ws code / used rows usedcount r c mx lastrow numval)
+  ;; UsedRange bounds the scan so an empty register does not trigger a 100000-row loop.
+  (setq used (vlax-get-property ws 'UsedRange))
+  (setq rows (vlax-get-property used 'Rows))
+  (setq usedcount (vlax-get-property rows 'Count))
   (setq r 2 mx 0 lastrow 1)
-  ;; Read the contiguous register rows. The first blank code cell ends the data.
-  (while
-    (and
-      (< r 100000)
-      (setq c (vl-catch-all-apply 'LT:getcell (list ws r 1)))
-      (not (vl-catch-all-error-p c))
-      c
-    )
-    (setq lastrow r)
-    (if (= (strcase (vl-princ-to-string c)) (strcase code))
-      (setq mx
-        (max mx
-          (atoi (vl-princ-to-string (LT:getcell ws r 2)))))
+  (while (<= r usedcount)
+    (setq c (vl-catch-all-apply 'LT:getcell (list ws r 1)))
+    (if
+      (and
+        (not (vl-catch-all-error-p c))
+        c
+        (/= (vl-string-trim " " (vl-princ-to-string c)) "")
+      )
+      (progn
+        (setq lastrow r)
+        (if (= (strcase (vl-princ-to-string c)) (strcase code))
+          (progn
+            (setq numval (LT:getcell ws r 2))
+            (if numval
+              (setq mx (max mx (atoi (vl-princ-to-string numval))))
+            )
+          )
+        )
+      )
     )
     (setq r (1+ r))
   )
