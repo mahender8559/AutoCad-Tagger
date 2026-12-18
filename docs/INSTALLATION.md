@@ -121,3 +121,24 @@ The block name was changed from V2 to V3 so reloading the LISP creates a new def
 3. Insert the tag near an instrument symbol.
 4. Check that the circle has no middle line or side connector, with `TT` above `001`.
 5. In the existing test drawing, the next TT number should normally be `002` because the earlier `TT/001` has already been created.
+
+
+## Bubble scale option (v0.3.0)
+
+After entering the asset code, description, and location, the `TAG` command prompts:
+
+```
+Bubble scale factor <1.0>:
+```
+
+- Press **Enter** to use the standard size (1.0).
+- Enter **1.5** to make the entire bubble 50% larger.
+- Enter **2** to double the circle and both attribute texts.
+- Enter **0.75** to make the entire bubble 25% smaller.
+- The scale must be greater than zero.
+
+The X and Y insertion scales are set to the same value, so the circle and the two text attributes remain proportional. The scale applies to that inserted asset only; the default remains 1.0 for the next tag.
+
+### Scale test
+
+On a test drawing, insert three tags using scale factors 1.0, 1.5, and 2.0. Confirm the circle diameter and both text sizes grow proportionally, and verify that tag sequence numbers still increment normally.
