@@ -142,3 +142,47 @@ The X and Y insertion scales are set to the same value, so the circle and the tw
 ### Scale test
 
 On a test drawing, insert three tags using scale factors 1.0, 1.5, and 2.0. Confirm the circle diameter and both text sizes grow proportionally, and verify that tag sequence numbers still increment normally.
+
+
+## Drawing-wide default bubble scale (v0.4.0)
+
+Use `TAGSCALE` to set the default size for new bubbles in the current drawing.
+
+Example:
+```
+Command: TAGSCALE
+Current default bubble scale for this drawing: 1.000
+New default bubble scale <Enter keeps current>: 1.5
+Default bubble scale saved in this DWG: 1.500.
+```
+
+- The scale is stored in the DWG Named Object Dictionary, not only in a temporary LISP variable.
+- It remains set after saving, closing, and reopening the drawing.
+- Future `TAG` insertions use the saved scale automatically and no longer prompt for a scale.
+- Press Enter at the `TAGSCALE` prompt to retain the current setting.
+- The initial default in drawings with no saved setting is 1.0.
+- The setting is per drawing; another DWG has its own default.
+
+## Resize selected existing bubbles
+
+Use `TAGRESCALE` to change one or more already-inserted bubbles without changing the drawing default.
+
+1. Run `TAGRESCALE`.
+2. Select one or more asset bubble blocks.
+3. Enter a relative scale multiplier.
+
+Examples:
+- `1.25` makes the selected bubbles 25% larger.
+- `1.5` makes them 50% larger.
+- `0.8` makes them 20% smaller.
+- `0.5` halves their size.
+
+The operation is relative to the current size of each selected bubble. It does not alter the default used by future `TAG` insertions.
+
+## Scale workflow test
+
+1. Run `TAGSCALE`, set 1.5, and insert a TT bubble using `TAG`. Confirm it is larger than the previous standard bubble.
+2. Save and close the DWG, reopen it, and run `TAG` again. Confirm the new bubble still uses 1.5.
+3. Run `TAGRESCALE`, select only one bubble, and enter 0.5. Confirm only that selected bubble shrinks.
+4. Run `TAG` again. Confirm its size still follows the unchanged drawing default (1.5).
+5. Run `TAGSCALE`, press Enter at the new value prompt, and confirm the setting stays unchanged.
