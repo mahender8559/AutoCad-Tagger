@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.5.0
+;; LT Asset Tagger - development version 0.5.1
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -399,21 +399,39 @@
   (strcase (vl-string-translate "/" "\\" path))
 )
 
-(defun LT:find-open-workbook (books path / found book fullpath result)
-  ;; Search the active Excel instance before attempting to open the file again.
-  (setq found nil)
+(defun LT:find-open-workbook (books path / found book fullpath wbpath wbname target targetname targetdir result)
+  ;; Match the workbook by canonical full path. Check FullName first,
+  ;; then Path + Name in case Excel returns a different FullName representation.
+  (setq found nil
+        target (LT:path-key path)
+        targetname (strcase (vl-filename-nondirectory path))
+        targetdir (LT:path-key (vl-filename-directory path)))
   (vlax-for book books
-    (setq result
-      (vl-catch-all-apply 'vlax-get-property (list book 'FullName)))
-    (if (not (vl-catch-all-error-p result))
+    (if (not found)
       (progn
-        (setq fullpath (LT:unwrap result))
-        (if
-          (and
-            (= (type fullpath) 'STR)
-            (= (LT:path-key fullpath) (LT:path-key path))
-          )
+        (setq result (vl-catch-all-apply 'vlax-get-property (list book 'FullName)))
+        (if (not (vl-catch-all-error-p result))
+          (setq fullpath (LT:unwrap result))
+          (setq fullpath nil)
+        )
+        (if (and (= (type fullpath) 'STR)
+                 (= (LT:path-key fullpath) target))
           (setq found book)
+          (progn
+            (setq result (vl-catch-all-apply 'vlax-get-property (list book 'Name)))
+            (setq wbname (if (vl-catch-all-error-p result) nil (LT:unwrap result)))
+            (setq result (vl-catch-all-apply 'vlax-get-property (list book 'Path)))
+            (setq wbpath (if (vl-catch-all-error-p result) nil (LT:unwrap result)))
+            (if
+              (and
+                (= (type wbname) 'STR)
+                (= (strcase wbname) targetname)
+                (= (type wbpath) 'STR)
+                (= (LT:path-key wbpath) targetdir)
+              )
+              (setq found book)
+            )
+          )
         )
       )
     )
@@ -421,11 +439,30 @@
   found
 )
 
+(defun LT:find-open-name-conflict (books path / conflict book wbname result targetname)
+  ;; Return T if another open workbook already has the target filename.
+  ;; This avoids invoking SaveAs and triggering Excel's duplicate-name dialog.
+  (setq conflict nil
+        targetname (strcase (vl-filename-nondirectory path)))
+  (vlax-for book books
+    (if (not conflict)
+      (progn
+        (setq result (vl-catch-all-apply 'vlax-get-property (list book 'Name)))
+        (setq wbname (if (vl-catch-all-error-p result) nil (LT:unwrap result)))
+        (if (and (= (type wbname) 'STR)
+                 (= (strcase wbname) targetname))
+          (setq conflict T)
+        )
+      )
+    )
+  )
+  conflict
+)
+
 (defun LT:excel-open (path / app books wb sheets ws newfile result)
   (setq newfile (not (findfile path)))
 
-  ;; Attach to an already-running Excel instance first. Only create Excel
-  ;; when no active instance is available.
+  ;; Attach to the running Excel instance where possible.
   (setq result
     (vl-catch-all-apply 'vlax-get-object (list "Excel.Application")))
   (if (vl-catch-all-error-p result)
@@ -436,16 +473,45 @@
   (vlax-put-property app 'Visible :vlax-true)
   (setq books (LT:unwrap (vlax-get-property app 'Workbooks)))
 
-  ;; If the target register is already open, reuse that exact workbook.
+  ;; Reuse the exact open register if it is already in this Excel instance.
   (setq wb (LT:find-open-workbook books path))
-  (if wb
-    (progn
+  (cond
+    (wb
       (vlax-invoke-method wb 'Activate)
       (setq newfile nil)
     )
-    (if newfile
+    ((not newfile)
+      ;; Existing file must be opened, never recreated or SaveAs'd.
+      (setq result (vl-catch-all-apply 'vlax-invoke-method (list books 'Open path)))
+      (if (vl-catch-all-error-p result)
+        (progn
+          ;; Recheck in case Excel opened/activated it before returning an error.
+          (setq wb (LT:find-open-workbook books path))
+          (if wb
+            (setq newfile nil)
+            (error
+              (strcat
+                "The register file exists but Excel could not open it. It may be open in another Excel process, locked, read-only, or inaccessible: "
+                path
+              )
+            )
+          )
+        )
+        (setq wb (LT:unwrap result))
+      )
+    )
+    (T
+      ;; New file only: refuse to SaveAs if another workbook already uses the same filename.
+      (if (LT:find-open-name-conflict books path)
+        (error
+          (strcat
+            "Another open workbook already has the name "
+            (vl-filename-nondirectory path)
+            ". Close or rename that workbook, then run TAG again."
+          )
+        )
+      )
       (setq wb (LT:unwrap (vlax-invoke-method books 'Add)))
-      (setq wb (LT:unwrap (vlax-invoke-method books 'Open path)))
     )
   )
 
@@ -708,5 +774,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.5.0 loaded. Commands: TAG, TAGSCALE, TAGRESCALE, TAGCHECK.")
+(princ "\nLT Asset Tagger 0.5.1 loaded. Commands: TAG, TAGSCALE, TAGRESCALE, TAGCHECK.")
 (princ)
