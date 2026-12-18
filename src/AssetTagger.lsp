@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.6.0
+;; LT Asset Tagger - development version 0.7.0
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -737,6 +737,191 @@
     (menucmd "M=$(edtime,$(getvar,date),YYYY-MO-DD HH:MM:SS)"))
 )
 
+
+(defun LT:get-bubble-attributes (ins / nxt ad code number tagname value)
+  (setq nxt (entnext ins)
+        code nil
+        number nil
+        tagname nil)
+  (while (and nxt (= "ATTRIB" (cdr (assoc 0 (entget nxt)))))
+    (setq ad (entget nxt)
+          tagname (strcase (if (assoc 2 ad) (cdr (assoc 2 ad)) ""))
+          value (cdr (assoc 1 ad)))
+    (cond
+      ((= tagname "ASSETCODE") (setq code (strcase value)))
+      ((= tagname "ASSETNO") (setq number (atoi value)))
+    )
+    (setq nxt (entnext nxt))
+  )
+  (if (and code number (> number 0))
+    (list code number)
+    nil
+  )
+)
+
+(defun LT:excel-find-row-by-handle (ws handle / used rows usedcount row value found)
+  ;; Find the exact asset record using the AutoCAD block handle stored in column L.
+  (setq used (LT:unwrap (vlax-get-property ws 'UsedRange)))
+  (setq rows (LT:unwrap (vlax-get-property used 'Rows)))
+  (setq usedcount (LT:unwrap (vlax-get-property rows 'Count)))
+  (setq row 2
+        found nil)
+  (while (and (<= row usedcount) (not found))
+    (setq value (LT:getcell ws row 12))
+    (if
+      (and
+        value
+        (= (strcase (vl-princ-to-string value)) (strcase handle))
+      )
+      (setq found row)
+    )
+    (setq row (1+ row))
+  )
+  found
+)
+
+(defun LT:excel-update-details (ws row details selected /)
+  ;; Update only the columns explicitly selected in the field selector.
+  ;; All unselected cells remain exactly as they were.
+  (if (member "DESCRIPTION" selected)
+    (LT:setcell ws row 4 (nth 0 details)))
+  (if (member "LOCATION" selected)
+    (LT:setcell ws row 5 (nth 1 details)))
+  (if (member "MANUFACTURER" selected)
+    (LT:setcell ws row 6 (nth 2 details)))
+  (if (member "MODEL" selected)
+    (LT:setcell ws row 7 (nth 3 details)))
+  (if (member "DNSIZE" selected)
+    (LT:setcell ws row 8 (nth 4 details)))
+  (if (member "PNRATING" selected)
+    (LT:setcell ws row 9 (nth 5 details)))
+  (if (member "COMMISSIONING" selected)
+    (LT:setcell ws row 10 (nth 6 details)))
+  T
+)
+
+(defun c:TAGEDIT (/ *error* olderr pick ins ed blockname handle attrs code number tag
+                    details selected path result app wb ws row updateResult)
+  (setq olderr *error*)
+  (defun *error* (msg)
+    ;; Keep the workbook open for inspection if an edit operation fails.
+    (if olderr (setq *error* olderr))
+    (if (and msg (not (wcmatch (strcase msg) "*CANCEL*,*QUIT*")))
+      (princ (strcat "\nTAGEDIT error: " msg))
+    )
+    (princ)
+  )
+
+  (setq pick (entsel "\nSelect the existing LT asset bubble to edit: "))
+  (cond
+    ((null pick)
+      (princ "\nNo bubble selected. No changes made.")
+    )
+    (T
+      (setq ins (car pick)
+            ed (entget ins)
+            blockname (if (assoc 2 ed) (cdr (assoc 2 ed)) ""))
+      (cond
+        ((/= (cdr (assoc 0 ed)) "INSERT")
+          (princ "\nSelected object is not a block reference. Select an LT asset bubble.")
+        )
+        ((/= (strcase blockname) (strcase *LT_BLOCK*))
+          (princ "\nSelected block is not an LT Asset Tagger V3 bubble.")
+        )
+        (T
+          (setq attrs (LT:get-bubble-attributes ins))
+          (if (null attrs)
+            (princ "\nCould not read ASSETCODE and ASSETNO attributes from the selected bubble.")
+            (progn
+              (setq code (car attrs)
+                    number (cadr attrs)
+                    tag (LT:make-tag code number)
+                    handle (cdr (assoc 5 ed)))
+              (princ (strcat "\nEditing asset: " tag))
+              (setq details (LT:collect-details)
+                    selected (nth 7 details))
+              (if (null selected)
+                (princ "\nNo fields selected. Existing Excel details were left unchanged.")
+                (if (not (LT:register-path))
+                  (princ "\nSave the DWG first. The register is stored beside the drawing.")
+                  (progn
+                    (setq path (LT:register-path))
+                    (setq result (vl-catch-all-apply 'LT:excel-open (list path)))
+                    (cond
+                      ((vl-catch-all-error-p result)
+                        (princ
+                          (strcat
+                            "\nExcel register connection error: "
+                            (vl-catch-all-error-message result))))
+                      ((null result)
+                        (princ
+                          (strcat
+                            "\nExcel register connection error: "
+                            (if *LT_LAST_ERROR* *LT_LAST_ERROR* "Unknown Excel connection failure."))))
+                      (T
+                        (setq app (car result)
+                              wb (cadr result)
+                              ws (caddr result))
+                        (setq row
+                          (vl-catch-all-apply
+                            'LT:excel-find-row-by-handle
+                            (list ws handle)))
+                        (cond
+                          ((vl-catch-all-error-p row)
+                            (princ
+                              (strcat
+                                "\nCould not search the Excel register: "
+                                (vl-catch-all-error-message row))))
+                          ((null row)
+                            (princ
+                              (strcat
+                                "\nNo Excel record matches block handle "
+                                handle
+                                ". The selected bubble may have been copied, or its register row may have been removed. No row was changed.")))
+                          (T
+                            (setq updateResult
+                              (vl-catch-all-apply
+                                'LT:excel-update-details
+                                (list ws row details selected)))
+                            (if (vl-catch-all-error-p updateResult)
+                              (princ
+                                (strcat
+                                  "\nExcel detail update failed: "
+                                  (vl-catch-all-error-message updateResult)))
+                              (progn
+                                (LT:excel-save-keep-open app wb)
+                                (setq app nil wb nil)
+                                (princ (strcat "\nUpdated details for " tag "."))
+                                (princ (strcat "\nExcel row: " (itoa row)))
+                                (princ (strcat "\nRegister: " path))
+                                (if *LT_EXCEL_MODE*
+                                  (princ (strcat "\nExcel mode: " *LT_EXCEL_MODE*))
+                                )
+                              )
+                            )
+                          )
+                        )
+                        (if (and app wb)
+                          (progn
+                            (LT:excel-save-keep-open app wb)
+                            (setq app nil wb nil)
+                          )
+                        )
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+  (if olderr (setq *error* olderr))
+  (princ)
+)
+
 (defun LT:excel-save-keep-open (app wb)
   ;; Save the live workbook but deliberately leave Excel and the workbook open.
   (vlax-invoke-method wb 'Save)
@@ -928,5 +1113,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.6.0 loaded. Commands: TAG, TAGSCALE, TAGRESCALE, TAGCHECK.")
+(princ "\nLT Asset Tagger 0.7.0 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
 (princ)
