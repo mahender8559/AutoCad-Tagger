@@ -209,7 +209,21 @@
       (LT:setcell ws 1 11 "Drawing")
       (LT:setcell ws 1 12 "Block Handle")
       (LT:setcell ws 1 13 "Created At")
-      (vlax-invoke-method wb 'SaveAs path 51)
+      (vlax-invoke-method
+        wb
+        'SaveAs
+        path
+        51
+        ""
+        ""
+        :vlax-false
+        :vlax-false
+        1
+        2
+        :vlax-false
+        nil
+        nil
+      )
     )
   )
   (list app wb ws)
