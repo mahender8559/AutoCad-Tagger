@@ -6,7 +6,7 @@
 - Microsoft Excel desktop installed.
 - Save the DWG before running the command.
 - The drawing folder must be writable.
-- Do not keep that drawing's asset register open in Excel while running `TAG`.
+- The drawing's asset register may remain open in Excel while running `TAG` or `TAGEDIT`; both commands reuse the matching workbook and save updates. Keep it writable and leave Excel out of cell-edit mode.
 
 ## Load the LISP
 
@@ -20,11 +20,10 @@
 ## Create a tag
 
 1. Enter an asset code, for example `TT`, `IV`, `PG`, or `HX`.
-2. Enter an optional item description.
-3. Enter an optional location / PHX skid.
-4. Pick the insertion point.
-5. The routine inserts an attributed block on layer `ASSET-TAGS`.
-6. The routine creates or updates `<DWGNAME>_AssetRegister.xlsx` beside the DWG.
+2. Choose which optional asset details to enter (Description, Location, Manufacturer, Model, DN Size, PN Rating, Commissioning). Press Enter or choose Done when finished.
+3. Pick the insertion point.
+4. The routine inserts an attributed block on layer `ASSET-TAGS`.
+5. The routine creates or updates `<DWGNAME>_AssetRegister.xlsx` beside the DWG.
 
 The workbook has the requested asset register columns A:J, plus audit columns:
 - Drawing
@@ -73,7 +72,7 @@ When a test fails, report:
 
 ## Excel save compatibility note
 
-The initial implementation attempted to call Excel `Workbook.SaveAs` with only the path and file format. Some Excel COM automation environments require the optional SaveAs argument positions to be supplied explicitly. The current source passes the remaining arguments explicitly and closes the workbook with `SaveChanges = true`.
+The initial implementation attempted to call Excel `Workbook.SaveAs` with only the path and file format. Some Excel COM automation environments require the optional SaveAs argument positions to be supplied explicitly. The current source passes the remaining arguments explicitly. The workbook is saved but deliberately remains open so the operator can inspect changes.
 
 
 ## Circular P&ID bubble appearance (v0.2.0)
