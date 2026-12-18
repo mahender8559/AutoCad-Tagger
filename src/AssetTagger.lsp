@@ -16,8 +16,10 @@
 )
 
 (defun LT:unwrap (v)
-  ;; Excel COM object references may be wrapped in VARIANT values.
-  (while (vlax-variant-p v)
+  ;; Avoid VLAX-VARIANT-P for compatibility with AutoCAD installations
+  ;; where that helper is not defined. The native TYPE function identifies
+  ;; a COM variant as VARIANT; VLA objects are returned unchanged.
+  (while (= (type v) 'VARIANT)
     (setq v (vlax-variant-value v))
   )
   v
