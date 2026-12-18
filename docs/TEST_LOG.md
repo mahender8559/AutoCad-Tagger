@@ -19,3 +19,5 @@ Only mark a test as PASS after it has been run in Windows AutoCAD with Microsoft
 | Pending | Not provided | v0.5.5 open workbook exact-path reuse | Existing open workbook reused and mode diagnostic identifies exact path | Not run | NOT RUN | Confirm with register left open before TAG |
 | Pending | Not provided | v0.5.5 open workbook unique filename fallback | Unique workbook with register filename reused if path alias differs | Not run | NOT RUN | Avoid wrong workbook selection when duplicates exist |
 | Pending | Not provided | v0.5.5 new register filename conflict | No Workbooks.Add/SaveAs when filename conflict is detected | Not run | NOT RUN | Fixed conditional branch |
+| Pending | Not provided | v0.6.0 selective metadata fields | Selected fields written to Excel D:J; unselected fields blank | Not run | NOT RUN | Test Description + DNSize and Done |
+| Pending | Not provided | v0.6.0 no optional fields | Enter at selector and create tag with blank optional cells | Not run | NOT RUN | Ensure metadata is optional |
