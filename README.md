@@ -1,50 +1,57 @@
 # AutoCAD Tagger
 
-AutoLISP utility for assigning unique asset tags in AutoCAD and maintaining a **separate Excel register for each DWG**.
+AutoLISP utility for assigning unique asset tags in AutoCAD and maintaining a separate Excel register for each DWG.
 
-## Current configuration (v0.7.0)
+## Current version: v0.8.0
 
-- AutoCAD command: `TAG` — create a new asset bubble and register row.
-- AutoCAD command: `TAGEDIT` — add or revise details for an existing bubble and update its existing Excel row.
-- Register tag format: `LT-<ASSET_CODE>-<NNN>` (example: `LT-TT-001`).
-- Drawing appearance: plain circle with the asset code centred in the upper half and the zero-padded number centred in the lower half (example: `TT` above `001`).
-- No horizontal divider and no side connector.
-- Block: `LT_ASSET_BUBBLE_V3`.
-- Layer: `ASSET-TAGS` (ACI 7, adapts to dark/light backgrounds).
+### Commands
+
+- `TAG` — create a new circular asset bubble and append its row to the drawing's Excel register.
+- `TAGEDIT` — select an existing bubble and update only the chosen metadata fields in its existing Excel row.
+- `TAGSCALE` — set the default bubble scale stored in the current DWG.
+- `TAGRESCALE` — resize selected existing bubbles relative to their current size.
+- `TAGCHECK` — list asset bubbles found in the drawing.
+
+### Tag and drawing format
+
+- Register tag format: `LT-<ASSET_CODE>-<NNN>`, e.g. `LT-TT-001`.
+- Drawing bubble: plain circle, asset code in the upper half and zero-padded number in the lower half.
+- Block: `LT_ASSET_BUBBLE_V3`; layer: `ASSET-TAGS`.
 - Workbook: `<DWGNAME>_AssetRegister.xlsx` beside the DWG.
-- Live Excel integration: reuses the open register workbook when available, saves each update immediately, and leaves Excel/workbook open.
-- Optional asset details: choose Description, Location, Manufacturer, Model, DN Size, PN Rating and/or Commissioning. Unselected fields remain unchanged/blank.
-- Default bubble size: set per drawing with `TAGSCALE`; stored in the DWG.
-- Existing bubble resizing: `TAGRESCALE` resizes selected bubbles without changing the drawing default.
-- Numbering: independent by asset code; the next number is based on the highest matching number found in the workbook or current drawing.
+- Numbering is independent by asset code and checks both the Excel register and current drawing.
 
-The full tag including the `LT-` prefix remains in Excel. The drawing bubble displays only the instrument code and sequence number.
+### Excel-backed unique value selection (v0.8.0)
 
-## Edit details after a tag has been placed
+When you choose Description, Location, Manufacturer, Model, DN Size, PN Rating or Commissioning in `TAG` or `TAGEDIT`, AutoCAD displays the distinct values already present in that column of the current drawing's Excel register. Enter the list number to reuse an existing value, enter `N` to type a new value, or press Enter to skip that field. Duplicate values are removed case-insensitively. The full value list is printed in AutoCAD's command line.
 
-Use `TAGEDIT`, select one existing `LT_ASSET_BUBBLE_V3` bubble, then choose the fields to add or revise. The command locates the original Excel row using the selected block's AutoCAD handle (stored in column L) and updates only the selected columns. For example, select `DNSize` and enter `DN100`; other details stay as they were.
+The Excel workbook is opened/reused before the field selector appears, so the choices come from the current register. New values remain available in later tagging/editing operations after the workbook is saved.
 
-The command intentionally does not match copied bubbles by tag text because copied blocks can have duplicate tag numbers. A copied bubble without its own register row is reported instead of updating the wrong asset.
+### Editing an existing asset
 
-## Files
+Use `TAGEDIT`, select an existing bubble, then choose the fields to change. The command finds the original row by the block handle stored in Excel column L and updates only selected columns. Other fields remain unchanged. This avoids accidentally editing a different row when copied bubbles have duplicate visible tag text.
+
+### Scale
+
+- `TAGSCALE` sets the default scale for new tags in the current DWG and persists in that drawing.
+- `TAGRESCALE` resizes selected existing bubbles with a relative multiplier; it does not change the default.
+
+### Files
 
 - [AutoLISP source](src/AssetTagger.lsp)
 - [Installation and test instructions](docs/INSTALLATION.md)
 - [Test log](docs/TEST_LOG.md)
 - [Asset register CSV headers](templates/AssetRegister_Headers.csv)
 
-The LISP creates the actual `.xlsx` workbook automatically on first use. The CSV file is only a header reference/template.
-
 ## Requirements
 
 - Windows AutoCAD with Visual LISP / ActiveX support.
-- Microsoft Excel desktop installed.
+- Microsoft Excel desktop.
 - A saved DWG in a writable folder.
 
 ## Development status
 
-**v0.7.0 – existing asset detail editing added; awaiting in-AutoCAD test.** The user has confirmed the bubble appearance, drawing-wide scale, individual bubble scaling, optional field selection during tag creation, and the core Excel register workflow. The new `TAGEDIT` command still needs testing in the user's AutoCAD installation.
+**v0.8.0 – unique Excel-backed field pickers added; awaiting in-AutoCAD test.** Earlier versions of the tag insertion, circular bubble, numbering, scale controls, Excel register update, optional metadata selection and TAGEDIT workflow have been tested by the user. The new unique-value picker integration still needs testing in the user's AutoCAD installation.
 
-## Iteration process
+## Iteration
 
-Please report the exact AutoCAD command-line output, AutoCAD version, what action was taken, and whether the correct Excel row changed. The LISP and test log will be updated from those results.
+Report the exact AutoCAD command-line output, AutoCAD version, action taken, and whether the correct Excel row was added/updated. The LISP and test log can then be revised from the result.
