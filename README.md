@@ -2,14 +2,17 @@
 
 AutoLISP utility for assigning unique asset tags in AutoCAD and maintaining a **separate Excel register for each DWG**.
 
-## Current configuration
+## Current configuration (v0.2.0)
 
 - AutoCAD command: `TAG`
-- Format: `LT-<ASSET_CODE>-<NNN>` (example: `LT-TT-001`)
-- Drawing annotation: attributed block named `LT_ASSET_TAG`
-- Layer: `ASSET-TAGS`
+- Register tag format: `LT-<ASSET_CODE>-<NNN>` (example: `LT-TT-001`)
+- Drawing appearance: circular P&ID instrument bubble with asset code in the upper half and zero-padded number in the lower half (example: `TT` above `001`)
+- Block: `LT_ASSET_BUBBLE_V2`
+- Layer: `ASSET-TAGS` (ACI 7, adapts to dark/light backgrounds)
 - Workbook: `<DWGNAME>_AssetRegister.xlsx` beside the DWG
 - Sequence: independent by asset code; next number is based on the highest matching number found in the workbook or current drawing.
+
+The full tag including the `LT-` prefix remains in Excel. The drawing bubble displays the instrument code and sequence number, matching the supplied P&ID symbol reference.
 
 ## Files
 
@@ -28,10 +31,10 @@ The LISP creates the actual `.xlsx` workbook automatically on first use. The CSV
 
 ## Current development status
 
-**Initial implementation – awaiting in-AutoCAD testing.** The code has not been executed in the user's AutoCAD installation. Test only on a copy of a drawing first.
+**v0.2.0 – circular instrument bubble redesign; awaiting in-AutoCAD test.** The earlier version successfully created the Excel workbook, wrote the headers, and recorded a first test asset row. The new bubble block has not yet been tested in the user's AutoCAD installation. Test only on a copy of a drawing first.
 
-The operator chooses an asset code, supplies an optional description/location, and picks the insertion point. The utility does not automatically detect P&ID symbols. See the installation guide for known limitations and the exact test sequence.
+The operator chooses an asset code, supplies an optional description/location, and picks the bubble insertion point. The utility does not automatically detect P&ID symbols.
 
 ## Iteration process
 
-Please report the exact AutoCAD command-line output, AutoCAD version, what action was taken, and whether a block or register entry was created. The LISP and test log will be updated from those results.
+Please report the exact AutoCAD command-line output, AutoCAD version, what action was taken, and whether a bubble/block or register entry was created. The LISP and test log will be updated from those results.
