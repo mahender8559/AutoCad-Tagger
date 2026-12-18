@@ -366,7 +366,7 @@
 
 (defun c:TAG (/ *error* olderr code desc loc path xldata app wb ws vals
                 excelmax nextrow dwgmax nextnum tag numtxt pt ins ed handle
-                result ok oldlayer)
+                result ok oldlayer oldattreq oldattdia)
   (setq olderr *error*)
   (defun *error* (msg)
     (if (and wb app)
@@ -378,6 +378,8 @@
       )
     )
     (if oldlayer (setvar "CLAYER" oldlayer))
+    (if (numberp oldattreq) (setvar "ATTREQ" oldattreq))
+    (if (numberp oldattdia) (setvar "ATTDIA" oldattdia))
     (if olderr (setq *error* olderr))
     (if (and msg
              (not (wcmatch (strcase msg) "*CANCEL*,*QUIT*")))
@@ -419,12 +421,18 @@
               (setq pt (getpoint (strcat "\nInsertion point for " tag ": ")))
               (if pt
                 (progn
-                  (setq oldlayer (getvar "CLAYER"))
+                  (setq oldlayer (getvar "CLAYER")
+                        oldattreq (getvar "ATTREQ")
+                        oldattdia (getvar "ATTDIA"))
+                  ;; Force command-line attribute entry for both visible bubble attributes.
+                  (setvar "ATTREQ" 1)
+                  (setvar "ATTDIA" 0)
                   (setvar "CLAYER" *LT_LAYER*)
-                  ;; The bubble has two visible attributes: code above and number below.
                   (command "_.-INSERT" *LT_BLOCK* pt "1" "1" "0" code numtxt)
                   (setvar "CLAYER" oldlayer)
-                  (setq oldlayer nil)
+                  (setvar "ATTREQ" oldattreq)
+                  (setvar "ATTDIA" oldattdia)
+                  (setq oldlayer nil oldattreq nil oldattdia nil)
                   (setq ins (entlast)
                         ed (if ins (entget ins) nil))
                   (if (not (and ed (= (cdr (assoc 0 ed)) "INSERT")))
@@ -511,5 +519,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.2.0 loaded. Type TAG to create a bubble tag; TAGCHECK to list tags.")
+(princ "\nLT Asset Tagger 0.2.0 loaded. Type TAG to create a circular bubble tag; TAGCHECK to list tags.")
 (princ)
