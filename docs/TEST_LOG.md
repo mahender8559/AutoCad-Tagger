@@ -10,3 +10,5 @@ Only mark a test as PASS after it has been run in Windows AutoCAD with Microsoft
 | Pending | Not provided | v0.3.0 scale factor 1.0 / 1.5 / 2.0 | Proportional bubble sizes; default 1.0 | Not run | NOT RUN | Awaiting user's AutoCAD test |
 | Pending | Not provided | v0.4.0 TAGSCALE persistence | Default scale retained after DWG close/reopen and used by new TAG | Not run | NOT RUN | DWG NOD/XRECORD setting |
 | Pending | Not provided | v0.4.0 TAGRESCALE | Only selected bubble(s) resized by relative multiplier | Not run | NOT RUN | Uses AutoCAD SCALE command |
+| Pending | Not provided | v0.5.0 open workbook test | Existing open workbook receives new row and stays open | Not run | NOT RUN | Must attach to same Excel instance |
+| Pending | Not provided | v0.5.0 workbook not open test | Register opens/creates, receives row, and stays open | Not run | NOT RUN | No Excel Quit/Workbook Close |
