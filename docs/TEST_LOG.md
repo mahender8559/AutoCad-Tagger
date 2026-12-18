@@ -15,3 +15,4 @@ Only mark a test as PASS after it has been run in Windows AutoCAD with Microsoft
 | Pending | Not provided | v0.5.1 exact-path workbook already open | Reuses workbook; appends row; no SaveAs prompt; workbook stays open | Not run | NOT RUN | FullName then Path + Name matching |
 | Pending | Not provided | v0.5.1 same-name conflict | Stops with clear error; does not show Excel SaveAs conflict | Not run | NOT RUN | Existing workbook must not be overwritten |
 | Pending | Not provided | v0.5.2 filename helper | Open workbook lookup proceeds without VL-FILENAME-NONDIRECTORY error | Not run | NOT RUN | Portable basename extraction |
+| Pending | Not provided | v0.5.3 connection conflict | No undefined ERROR function; clear connection diagnostic returned | Not run | NOT RUN | Tests failure path without aborting command |
