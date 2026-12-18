@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.5.1
+;; LT Asset Tagger - development version 0.5.2
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -395,6 +395,23 @@
   (princ)
 )
 
+(defun LT:filename-only (path / pos next start)
+  ;; Portable basename extraction; avoids VL-FILENAME-NONDIRECTORY,
+  ;; which is not available in some AutoLISP environments.
+  (setq start 1
+        pos 0)
+  (while (setq next (vl-string-search "\\" path pos))
+    (setq start (+ next 2)
+          pos (+ next 1))
+  )
+  (setq pos 0)
+  (while (setq next (vl-string-search "/" path pos))
+    (setq start (+ next 2)
+          pos (+ next 1))
+  )
+  (substr path start)
+)
+
 (defun LT:path-key (path)
   (strcase (vl-string-translate "/" "\\" path))
 )
@@ -404,7 +421,7 @@
   ;; then Path + Name in case Excel returns a different FullName representation.
   (setq found nil
         target (LT:path-key path)
-        targetname (strcase (vl-filename-nondirectory path))
+        targetname (strcase (LT:filename-only path))
         targetdir (LT:path-key (vl-filename-directory path)))
   (vlax-for book books
     (if (not found)
@@ -443,7 +460,7 @@
   ;; Return T if another open workbook already has the target filename.
   ;; This avoids invoking SaveAs and triggering Excel's duplicate-name dialog.
   (setq conflict nil
-        targetname (strcase (vl-filename-nondirectory path)))
+        targetname (strcase (LT:filename-only path)))
   (vlax-for book books
     (if (not conflict)
       (progn
@@ -506,7 +523,7 @@
         (error
           (strcat
             "Another open workbook already has the name "
-            (vl-filename-nondirectory path)
+            (LT:filename-only path)
             ". Close or rename that workbook, then run TAG again."
           )
         )
@@ -774,5 +791,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.5.1 loaded. Commands: TAG, TAGSCALE, TAGRESCALE, TAGCHECK.")
+(princ "\nLT Asset Tagger 0.5.2 loaded. Commands: TAG, TAGSCALE, TAGRESCALE, TAGCHECK.")
 (princ)
