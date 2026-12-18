@@ -666,7 +666,7 @@
   (list mx (1+ lastrow))
 )
 
-(defun LT:collect-details (/ choice desc loc manufacturer model dn pn commissioning)
+(defun LT:collect-details (/ choice done desc loc manufacturer model dn pn commissioning)
   ;; Start with blank values. The user chooses only the fields needed for this asset.
   (setq desc ""
         loc ""
@@ -674,19 +674,19 @@
         model ""
         dn ""
         pn ""
-        commissioning "")
-  (princ "\nChoose the asset details to enter. Select fields one at a time; press Enter when finished.")
-  (while
-    (progn
-      (initget "Description Location Manufacturer Model DNSize PNRating Commissioning Done")
-      (setq choice
-        (getkword
-          "\nSelect field [Description/Location/Manufacturer/Model/DNSize/PNRating/Commissioning/Done] <Done>: "
-        )
+        commissioning ""
+        done nil)
+  (princ "\nChoose the asset details to enter. Select fields one at a time; press Enter or choose Done when finished.")
+  (while (not done)
+    (initget "Description Location Manufacturer Model DNSize PNRating Commissioning Done")
+    (setq choice
+      (getkword
+        "\nSelect field [Description/Location/Manufacturer/Model/DNSize/PNRating/Commissioning/Done] <Done>: "
       )
-      choice
     )
     (cond
+      ((or (null choice) (= (strcase choice) "DONE"))
+        (setq done T))
       ((= (strcase choice) "DESCRIPTION")
         (setq desc (getstring T "\nItem description: ")))
       ((= (strcase choice) "LOCATION")
@@ -701,13 +701,10 @@
         (setq pn (getstring T "\nPN rating (e.g. PN16): ")))
       ((= (strcase choice) "COMMISSIONING")
         (setq commissioning (getstring T "\nDate of commissioning: ")))
-      ((= (strcase choice) "DONE")
-        (setq choice nil))
     )
   )
   (list desc loc manufacturer model dn pn commissioning)
 )
-
 (defun LT:excel-append (ws row code num tag desc loc manufacturer model dn pn commissioning handle / hcell)
   ;; Asset register fields A:J.
   (LT:setcell ws row 1 code)
