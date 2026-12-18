@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.5.4
+;; LT Asset Tagger - development version 0.5.5
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -577,8 +577,10 @@
             ". Close or rename that workbook, then run TAG again."
           )
         )
-        (setq wb (LT:unwrap (vlax-invoke-method books 'Add)))
-      (setq *LT_EXCEL_MODE* "created a new register workbook")
+        (progn
+          (setq wb (LT:unwrap (vlax-invoke-method books 'Add)))
+          (setq *LT_EXCEL_MODE* "created a new register workbook")
+        )
       )
     )
   )
@@ -800,6 +802,9 @@
                           (setq app nil wb nil)
                           (princ (strcat "\nCreated and registered: " tag))
                           (princ (strcat "\nRegister: " path))
+                          (if *LT_EXCEL_MODE*
+                            (princ (strcat "\nExcel mode: " *LT_EXCEL_MODE*))
+                          )
                         )
                       )
                     )
@@ -861,5 +866,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.5.4 loaded. Commands: TAG, TAGSCALE, TAGRESCALE, TAGCHECK.")
+(princ "\nLT Asset Tagger 0.5.5 loaded. Commands: TAG, TAGSCALE, TAGRESCALE, TAGCHECK.")
 (princ)
