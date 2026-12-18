@@ -11,18 +11,20 @@
 (setq *LT_LAYER* "ASSET-TAGS")
 (setq *LT_TEXT_HEIGHT* 2.5)
 
-(defun LT:cell (ws row col)
-  (vlax-get-property (vlax-get-property ws 'Cells) 'Item row col)
+(defun LT:cell (ws row col / cells cell)
+  (setq cells (LT:unwrap (vlax-get-property ws 'Cells)))
+  (setq cell (LT:unwrap (vlax-get-property cells 'Item row col)))
+  cell
 )
 
-(defun LT:unwrap (v)
-  ;; Avoid VLAX-VARIANT-P for compatibility with AutoCAD installations
-  ;; where that helper is not defined. The native TYPE function identifies
-  ;; a COM variant as VARIANT; VLA objects are returned unchanged.
-  (while (= (type v) 'VARIANT)
-    (setq v (vlax-variant-value v))
+(defun LT:unwrap (v / result)
+  ;; COM properties can return VT_DISPATCH variants. Do not rely on
+  ;; VLAX-VARIANT-P or TYPE naming: safely attempt variant-value.
+  (setq result (vl-catch-all-apply 'vlax-variant-value (list v)))
+  (if (vl-catch-all-error-p result)
+    v
+    (if (eq result v) v (LT:unwrap result))
   )
-  v
 )
 
 (defun LT:getcell (ws row col)
