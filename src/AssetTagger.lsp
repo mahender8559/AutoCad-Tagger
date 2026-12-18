@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.2.1
+;; LT Asset Tagger - development version 0.3.0
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -349,7 +349,7 @@
 
 (defun c:TAG (/ *error* olderr code desc loc path xldata app wb ws vals
                 excelmax nextrow dwgmax nextnum tag numtxt pt ins ed handle
-                result ok oldlayer oldattreq oldattdia)
+                result ok oldlayer oldattreq oldattdia bubblescale)
   (setq olderr *error*)
   (defun *error* (msg)
     (if (and wb app)
@@ -380,6 +380,13 @@
         (progn
           (setq desc (getstring T "\nItem description <blank>: "))
           (setq loc (getstring T "\nLocation / PHX skid <blank>: "))
+          (setq bubblescale (getreal "\nBubble scale factor <1.0>: "))
+          (if (null bubblescale) (setq bubblescale 1.0))
+          (while (<= bubblescale 0.0)
+            (princ "\nScale factor must be greater than zero.")
+            (setq bubblescale (getreal "\nBubble scale factor <1.0>: "))
+            (if (null bubblescale) (setq bubblescale 1.0))
+          )
           (setq path (LT:register-path))
           (setq result (vl-catch-all-apply 'LT:excel-open (list path)))
           (if (vl-catch-all-error-p result)
@@ -411,7 +418,8 @@
                   (setvar "ATTREQ" 1)
                   (setvar "ATTDIA" 0)
                   (setvar "CLAYER" *LT_LAYER*)
-                  (command "_.-INSERT" *LT_BLOCK* pt "1" "1" "0" code numtxt)
+                  ;; Apply the same X/Y scale so circle and both attributes grow proportionally.
+                  (command "_.-INSERT" *LT_BLOCK* pt bubblescale bubblescale "0" code numtxt)
                   (setvar "CLAYER" oldlayer)
                   (setvar "ATTREQ" oldattreq)
                   (setvar "ATTDIA" oldattdia)
@@ -502,5 +510,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.2.1 loaded. Type TAG to create a plain circular bubble tag; TAGCHECK to list tags.")
+(princ "\nLT Asset Tagger 0.3.0 loaded. Type TAG to create a scalable plain circular bubble tag; TAGCHECK to list tags.")
 (princ)
