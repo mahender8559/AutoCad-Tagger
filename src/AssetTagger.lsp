@@ -89,11 +89,10 @@
   )
 )
 
-(defun LT:ensure-block (/ r ext)
+(defun LT:ensure-block (/ r)
   (if (not (tblsearch "BLOCK" *LT_BLOCK*))
     (progn
-      (setq r *LT_BUBBLE_RADIUS*
-            ext (+ *LT_BUBBLE_RADIUS* *LT_BUBBLE_EXTENSION*))
+      (setq r *LT_BUBBLE_RADIUS*)
       (if
         (not
           (entmake
