@@ -372,7 +372,7 @@
             (if (and base (entget en))
               (progn
                 ;; Use AutoCAD SCALE so the block geometry and its attributes scale together.
-                (command "_.SCALE" en "" base factor)
+                (command "_.SCALE" en "" (trans base en 1) factor)
                 (setq count (1+ count))
               )
             )
