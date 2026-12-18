@@ -931,7 +931,6 @@
                     details selected path result app wb ws row updateResult)
   (setq olderr *error*)
   (defun *error* (msg)
-    ;; Keep the workbook open for inspection if an edit operation fails.
     (if olderr (setq *error* olderr))
     (if (and msg (not (wcmatch (strcase msg) "*CANCEL*,*QUIT*")))
       (princ (strcat "\nTAGEDIT error: " msg))
@@ -950,11 +949,9 @@
             blockname (if (assoc 2 ed) (cdr (assoc 2 ed)) ""))
       (cond
         ((/= (cdr (assoc 0 ed)) "INSERT")
-          (princ "\nSelected object is not a block reference. Select an LT asset bubble.")
-        )
+          (princ "\nSelected object is not a block reference. Select an LT asset bubble."))
         ((/= (strcase blockname) (strcase *LT_BLOCK*))
-          (princ "\nSelected block is not an LT Asset Tagger V3 bubble.")
-        )
+          (princ "\nSelected block is not an LT Asset Tagger V3 bubble."))
         (T
           (setq attrs (LT:get-bubble-attributes ins))
           (if (null attrs)
@@ -965,74 +962,58 @@
                     tag (LT:make-tag code number)
                     handle (cdr (assoc 5 ed)))
               (princ (strcat "\nEditing asset: " tag))
-              (setq details (LT:collect-details)
-                    selected (nth 7 details))
-              (if (null selected)
-                (princ "\nNo fields selected. Existing Excel details were left unchanged.")
-                (if (not (LT:register-path))
-                  (princ "\nSave the DWG first. The register is stored beside the drawing.")
-                  (progn
-                    (setq path (LT:register-path))
-                    (setq result (vl-catch-all-apply 'LT:excel-open (list path)))
-                    (cond
-                      ((vl-catch-all-error-p result)
-                        (princ
-                          (strcat
-                            "\nExcel register connection error: "
-                            (vl-catch-all-error-message result))))
-                      ((null result)
-                        (princ
-                          (strcat
-                            "\nExcel register connection error: "
-                            (if *LT_LAST_ERROR* *LT_LAST_ERROR* "Unknown Excel connection failure."))))
-                      (T
-                        (setq app (car result)
-                              wb (cadr result)
-                              ws (caddr result))
-                        (setq row
-                          (vl-catch-all-apply
-                            'LT:excel-find-row-by-handle
-                            (list ws handle)))
-                        (cond
-                          ((vl-catch-all-error-p row)
-                            (princ
-                              (strcat
-                                "\nCould not search the Excel register: "
-                                (vl-catch-all-error-message row))))
-                          ((null row)
-                            (princ
-                              (strcat
-                                "\nNo Excel record matches block handle "
-                                handle
-                                ". The selected bubble may have been copied, or its register row may have been removed. No row was changed.")))
-                          (T
-                            (setq updateResult
-                              (vl-catch-all-apply
-                                'LT:excel-update-details
-                                (list ws row details selected)))
-                            (if (vl-catch-all-error-p updateResult)
-                              (princ
-                                (strcat
-                                  "\nExcel detail update failed: "
-                                  (vl-catch-all-error-message updateResult)))
-                              (progn
-                                (LT:excel-save-keep-open app wb)
-                                (setq app nil wb nil)
-                                (princ (strcat "\nUpdated details for " tag "."))
-                                (princ (strcat "\nExcel row: " (itoa row)))
-                                (princ (strcat "\nRegister: " path))
-                                (if *LT_EXCEL_MODE*
-                                  (princ (strcat "\nExcel mode: " *LT_EXCEL_MODE*))
+              (if (not (LT:register-path))
+                (princ "\nSave the DWG first. The register is stored beside the drawing.")
+                (progn
+                  (setq path (LT:register-path))
+                  ;; Open/reuse Excel before displaying field choices, so choices come from the live register.
+                  (setq result (vl-catch-all-apply 'LT:excel-open (list path)))
+                  (cond
+                    ((vl-catch-all-error-p result)
+                      (princ (strcat "\nExcel register connection error: " (vl-catch-all-error-message result))))
+                    ((null result)
+                      (princ (strcat "\nExcel register connection error: " (if *LT_LAST_ERROR* *LT_LAST_ERROR* "Unknown Excel connection failure."))))
+                    (T
+                      (setq app (car result)
+                            wb (cadr result)
+                            ws (caddr result))
+                      (setq row (vl-catch-all-apply 'LT:excel-find-row-by-handle (list ws handle)))
+                      (cond
+                        ((vl-catch-all-error-p row)
+                          (princ (strcat "\nCould not search the Excel register: " (vl-catch-all-error-message row))))
+                        ((null row)
+                          (princ (strcat "\nNo Excel record matches block handle " handle ". The selected bubble may have been copied, or its register row may have been removed. No row was changed.")))
+                        (T
+                          ;; The selector lists existing unique values from the current workbook columns D:J.
+                          (setq details (LT:collect-details ws)
+                                selected (nth 7 details))
+                          (if (null selected)
+                            (princ "\nNo fields selected. Existing Excel details were left unchanged.")
+                            (progn
+                              (setq updateResult
+                                (vl-catch-all-apply
+                                  'LT:excel-update-details
+                                  (list ws row details selected)))
+                              (if (vl-catch-all-error-p updateResult)
+                                (princ (strcat "\nExcel detail update failed: " (vl-catch-all-error-message updateResult)))
+                                (progn
+                                  (LT:excel-save-keep-open app wb)
+                                  (setq app nil wb nil)
+                                  (princ (strcat "\nUpdated details for " tag "."))
+                                  (princ (strcat "\nExcel row: " (itoa row)))
+                                  (princ (strcat "\nRegister: " path))
+                                  (if *LT_EXCEL_MODE* (princ (strcat "\nExcel mode: " *LT_EXCEL_MODE*)))
                                 )
                               )
                             )
                           )
                         )
-                        (if (and app wb)
-                          (progn
-                            (LT:excel-save-keep-open app wb)
-                            (setq app nil wb nil)
-                          )
+                      )
+                      ;; If no edits were made, leave the workbook open without closing it.
+                      (if (and app wb)
+                        (progn
+                          (if (not (null selected)) (LT:excel-save-keep-open app wb))
+                          (setq app nil wb nil)
                         )
                       )
                     )
@@ -1048,7 +1029,6 @@
   (if olderr (setq *error* olderr))
   (princ)
 )
-
 (defun LT:excel-save-keep-open (app wb)
   ;; Save the live workbook but deliberately leave Excel and the workbook open.
   (vlax-invoke-method wb 'Save)
