@@ -2,7 +2,7 @@
 
 AutoLISP utility for assigning unique asset tags in AutoCAD and maintaining a **separate Excel register for each DWG**.
 
-## Current configuration (v0.3.0)
+## Current configuration (v0.4.0)
 
 - AutoCAD command: `TAG`
 - Register tag format: `LT-<ASSET_CODE>-<NNN>` (example: `LT-TT-001`)
@@ -12,6 +12,8 @@ AutoLISP utility for assigning unique asset tags in AutoCAD and maintaining a **
 - Block: `LT_ASSET_BUBBLE_V3`
 - Layer: `ASSET-TAGS` (ACI 7, adapts to dark/light backgrounds)
 - Workbook: `<DWGNAME>_AssetRegister.xlsx` beside the DWG
+- Default size: set once per DWG using `TAGSCALE`; stored in the drawing Named Object Dictionary and retained after closing/reopening the DWG.
+- Individual size: use `TAGRESCALE` to select one or more existing bubbles and scale them relative to their current size.
 - Sequence: independent by asset code; next number is based on the highest matching number found in the workbook or current drawing.
 
 The full tag including the `LT-` prefix remains in Excel. The drawing bubble displays only the instrument code and sequence number, matching the latest supplied reference image.
@@ -35,7 +37,7 @@ The LISP creates the actual `.xlsx` workbook automatically on first use. The CSV
 
 **v0.3.0 – plain circular bubble with proportional insertion scale.** Enter a scale factor at each `TAG` insertion or press Enter for 1.0. The scale prompt has not yet been tested in the user's AutoCAD installation. Earlier testing successfully created the Excel workbook, wrote the headers, and recorded a first test asset row. The v0.2.1 block geometry has not yet been tested in the user's AutoCAD installation. Test only on a copy of a drawing first.
 
-The operator chooses an asset code, supplies an optional description/location, chooses a bubble scale, and picks the insertion point. The utility does not automatically detect P&ID symbols.
+The operator chooses an asset code, supplies an optional description/location, and picks the insertion point. `TAG` uses the saved drawing default without asking for scale. Use `TAGSCALE` to change the default, or `TAGRESCALE` for selected existing bubbles. The utility does not automatically detect P&ID symbols.
 
 ## Iteration process
 
