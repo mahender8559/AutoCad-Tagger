@@ -2,12 +2,13 @@
 
 AutoLISP utility for assigning unique asset tags in AutoCAD and maintaining a **separate Excel register for each DWG**.
 
-## Current configuration (v0.2.1)
+## Current configuration (v0.3.0)
 
 - AutoCAD command: `TAG`
 - Register tag format: `LT-<ASSET_CODE>-<NNN>` (example: `LT-TT-001`)
 - Drawing appearance: plain circle with the asset code centred in the upper half and the zero-padded number centred in the lower half (example: `TT` above `001`)
 - No horizontal divider and no side connector.
+- Interactive proportional bubble scale at insertion; default is 1.0 (e.g. 1.5 enlarges by 50%, 2.0 doubles the size).
 - Block: `LT_ASSET_BUBBLE_V3`
 - Layer: `ASSET-TAGS` (ACI 7, adapts to dark/light backgrounds)
 - Workbook: `<DWGNAME>_AssetRegister.xlsx` beside the DWG
@@ -32,9 +33,9 @@ The LISP creates the actual `.xlsx` workbook automatically on first use. The CSV
 
 ## Current development status
 
-**v0.2.1 – plain circular bubble redesign; awaiting in-AutoCAD visual test.** Earlier testing successfully created the Excel workbook, wrote the headers, and recorded a first test asset row. The v0.2.1 block geometry has not yet been tested in the user's AutoCAD installation. Test only on a copy of a drawing first.
+**v0.3.0 – plain circular bubble with proportional insertion scale.** Enter a scale factor at each `TAG` insertion or press Enter for 1.0. The scale prompt has not yet been tested in the user's AutoCAD installation. Earlier testing successfully created the Excel workbook, wrote the headers, and recorded a first test asset row. The v0.2.1 block geometry has not yet been tested in the user's AutoCAD installation. Test only on a copy of a drawing first.
 
-The operator chooses an asset code, supplies an optional description/location, and picks the bubble insertion point. The utility does not automatically detect P&ID symbols.
+The operator chooses an asset code, supplies an optional description/location, chooses a bubble scale, and picks the insertion point. The utility does not automatically detect P&ID symbols.
 
 ## Iteration process
 
