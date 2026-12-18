@@ -656,7 +656,7 @@
           (if (vl-catch-all-error-p result)
             (princ
               (strcat
-                "\nCould not open/create the Excel register. Check that Excel desktop is installed and the workbook is not already open. "
+                "\nExcel register connection error: "
                 (vl-catch-all-error-message result)))
             (progn
               (setq xldata result
