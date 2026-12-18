@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.5.2
+;; LT Asset Tagger - development version 0.5.3
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -107,7 +107,7 @@
                   '(1 . ""))
           )
         )
-        (error "Could not create instrument bubble block.")
+        (setq *LT_LAST_ERROR* "Could not create instrument bubble block.")
       )
       ;; Instrument bubble outline.
       (if
@@ -122,16 +122,16 @@
                   '(210 0.0 0.0 1.0))
           )
         )
-        (error "Could not create instrument bubble circle.")
+        (setq *LT_LAST_ERROR* "Could not create instrument bubble circle.")
       )
       ;; Plain circular instrument bubble: no divider and no connector.
       ;; Upper half: instrument function, centred in the upper field (e.g. TT).
       (if (not (LT:make-attdef "ASSETCODE" "Asset code" "TT" 0.0 (* r 0.48)))
-        (error "Could not create instrument code attribute.")
+        (setq *LT_LAST_ERROR* "Could not create instrument code attribute.")
       )
       ;; Lower half: sequential number, centred in the lower field (e.g. 001).
       (if (not (LT:make-attdef "ASSETNO" "Asset number" "001" 0.0 (* r -0.48)))
-        (error "Could not create instrument number attribute.")
+        (setq *LT_LAST_ERROR* "Could not create instrument number attribute.")
       )
       (if
         (not
@@ -142,7 +142,7 @@
                   '(100 . "AcDbBlockEnd"))
           )
         )
-        (error "Could not finish instrument bubble block.")
+        (setq *LT_LAST_ERROR* "Could not finish instrument bubble block.")
       )
     )
   )
@@ -476,8 +476,9 @@
   conflict
 )
 
-(defun LT:excel-open (path / app books wb sheets ws newfile result)
-  (setq newfile (not (findfile path)))
+(defun LT:excel-open (path / app books wb sheets ws newfile result openerror)
+  (setq *LT_LAST_ERROR* nil
+        newfile (not (findfile path)))
 
   ;; Attach to the running Excel instance where possible.
   (setq result
@@ -506,7 +507,7 @@
           (setq wb (LT:find-open-workbook books path))
           (if wb
             (setq newfile nil)
-            (error
+            (setq openerror
               (strcat
                 "The register file exists but Excel could not open it. It may be open in another Excel process, locked, read-only, or inaccessible: "
                 path
@@ -520,55 +521,66 @@
     (T
       ;; New file only: refuse to SaveAs if another workbook already uses the same filename.
       (if (LT:find-open-name-conflict books path)
-        (error
+        (setq openerror
           (strcat
             "Another open workbook already has the name "
             (LT:filename-only path)
             ". Close or rename that workbook, then run TAG again."
           )
         )
+        (setq wb (LT:unwrap (vlax-invoke-method books 'Add)))
       )
-      (setq wb (LT:unwrap (vlax-invoke-method books 'Add)))
     )
   )
 
-  (setq sheets (LT:unwrap (vlax-get-property wb 'Worksheets)))
-  (setq ws (LT:unwrap (vlax-get-property sheets 'Item 1)))
-
-  (if newfile
+  (if (or openerror (not wb))
     (progn
-      (vlax-put-property ws 'Name "Assets")
-      (LT:setcell ws 1 1 "Primary Asset Code")
-      (LT:setcell ws 1 2 "Primary Asset Number")
-      (LT:setcell ws 1 3 "Applied Asset Tag")
-      (LT:setcell ws 1 4 "Item Description")
-      (LT:setcell ws 1 5 "Location/PHX Skid")
-      (LT:setcell ws 1 6 "Manufacturer")
-      (LT:setcell ws 1 7 "Model")
-      (LT:setcell ws 1 8 "DN Size")
-      (LT:setcell ws 1 9 "PN Rating")
-      (LT:setcell ws 1 10 "Date of Commissioning")
-      (LT:setcell ws 1 11 "Drawing")
-      (LT:setcell ws 1 12 "Block Handle")
-      (LT:setcell ws 1 13 "Created At")
-      (vlax-invoke-method
-        wb
-        'SaveAs
-        path
-        51
-        ""
-        ""
-        :vlax-false
-        :vlax-false
-        1
-        2
-        :vlax-false
-        nil
-        nil
+      (if (not openerror)
+        (setq openerror "Excel did not return a workbook object.")
       )
+      (setq *LT_LAST_ERROR* openerror)
+      nil
+    )
+    (progn
+      (setq sheets (LT:unwrap (vlax-get-property wb 'Worksheets)))
+      (setq ws (LT:unwrap (vlax-get-property sheets 'Item 1)))
+
+      (if newfile
+        (progn
+          (vlax-put-property ws 'Name "Assets")
+          (LT:setcell ws 1 1 "Primary Asset Code")
+          (LT:setcell ws 1 2 "Primary Asset Number")
+          (LT:setcell ws 1 3 "Applied Asset Tag")
+          (LT:setcell ws 1 4 "Item Description")
+          (LT:setcell ws 1 5 "Location/PHX Skid")
+          (LT:setcell ws 1 6 "Manufacturer")
+          (LT:setcell ws 1 7 "Model")
+          (LT:setcell ws 1 8 "DN Size")
+          (LT:setcell ws 1 9 "PN Rating")
+          (LT:setcell ws 1 10 "Date of Commissioning")
+          (LT:setcell ws 1 11 "Drawing")
+          (LT:setcell ws 1 12 "Block Handle")
+          (LT:setcell ws 1 13 "Created At")
+          (vlax-invoke-method
+            wb
+            'SaveAs
+            path
+            51
+            ""
+            ""
+            :vlax-false
+            :vlax-false
+            1
+            2
+            :vlax-false
+            nil
+            nil
+          )
+        )
+      )
+      (list app wb ws)
     )
   )
-  (list app wb ws)
 )
 
 (defun LT:excel-max-and-next-row (ws code / used rows usedcount r c mx lastrow numval)
@@ -670,12 +682,19 @@
           (setq bubblescale (LT:get-default-scale))
           (setq path (LT:register-path))
           (setq result (vl-catch-all-apply 'LT:excel-open (list path)))
-          (if (vl-catch-all-error-p result)
-            (princ
-              (strcat
-                "\nExcel register connection error: "
-                (vl-catch-all-error-message result)))
-            (progn
+          (cond
+            ((vl-catch-all-error-p result)
+              (princ
+                (strcat
+                  "\nExcel register connection error: "
+                  (vl-catch-all-error-message result))))
+            ((null result)
+              (princ
+                (strcat
+                  "\nExcel register connection error: "
+                  (if *LT_LAST_ERROR* *LT_LAST_ERROR* "Unknown Excel connection failure."))))
+            (T
+              (progn
               (setq xldata result
                     app (car result)
                     wb (cadr result)
@@ -744,6 +763,7 @@
               )
             )
           )
+          )
         )
       )
     )
@@ -791,5 +811,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.5.2 loaded. Commands: TAG, TAGSCALE, TAGRESCALE, TAGCHECK.")
+(princ "\nLT Asset Tagger 0.5.3 loaded. Commands: TAG, TAGSCALE, TAGRESCALE, TAGCHECK.")
 (princ)
