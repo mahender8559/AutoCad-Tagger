@@ -235,3 +235,12 @@ If the register is open in a separate Excel process that AutoCAD cannot attach t
 ## AutoLISP filename compatibility (v0.5.2)
 
 The workbook lookup no longer depends on `VL-FILENAME-NONDIRECTORY`. A local `LT:filename-only` helper extracts the last filename portion using path separators, improving compatibility with AutoCAD installations where that Visual LISP function is unavailable.
+
+
+## Controlled connection errors (v0.5.3)
+
+The Excel connection routine no longer calls an undefined AutoLISP `ERROR` function when:
+- An existing register cannot be opened.
+- A workbook with the same target filename is already open but does not match the expected path.
+
+Instead, `LT:excel-open` records a diagnostic in `*LT_LAST_ERROR*` and returns nil. The `TAG` command displays that diagnostic without crashing through an undefined function call.
