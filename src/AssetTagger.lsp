@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.5.3
+;; LT Asset Tagger - development version 0.5.4
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -416,40 +416,69 @@
   (strcase (vl-string-translate "/" "\\" path))
 )
 
-(defun LT:find-open-workbook (books path / found book fullpath wbpath wbname target targetname targetdir result)
-  ;; Match the workbook by canonical full path. Check FullName first,
-  ;; then Path + Name in case Excel returns a different FullName representation.
+(defun LT:find-open-workbook (books path / found book fullpath wbpath wbname target targetname targetdir result namecandidate namecount)
+  ;; Match by exact path first, then Path + Name. If those do not match,
+  ;; accept a unique workbook filename match (for mapped-drive/short-path aliases).
   (setq found nil
+        namecandidate nil
+        namecount 0
         target (LT:path-key path)
         targetname (strcase (LT:filename-only path))
         targetdir (LT:path-key (vl-filename-directory path)))
   (vlax-for book books
-    (if (not found)
+    (setq result (vl-catch-all-apply 'vlax-get-property (list book 'FullName)))
+    (setq fullpath (if (vl-catch-all-error-p result) nil (LT:unwrap result)))
+
+    (setq result (vl-catch-all-apply 'vlax-get-property (list book 'Name)))
+    (setq wbname (if (vl-catch-all-error-p result) nil (LT:unwrap result)))
+
+    (setq result (vl-catch-all-apply 'vlax-get-property (list book 'Path)))
+    (setq wbpath (if (vl-catch-all-error-p result) nil (LT:unwrap result)))
+
+    (if (and (= (type fullpath) 'STR)
+             (= (LT:path-key fullpath) target))
       (progn
-        (setq result (vl-catch-all-apply 'vlax-get-property (list book 'FullName)))
-        (if (not (vl-catch-all-error-p result))
-          (setq fullpath (LT:unwrap result))
-          (setq fullpath nil)
+        (setq found book)
+        (setq *LT_EXCEL_MODE* "reused open workbook by exact full path")
+      )
+      (if
+        (and
+          (= (type wbname) 'STR)
+          (= (strcase wbname) targetname)
+          (= (type wbpath) 'STR)
+          (= (LT:path-key wbpath) targetdir)
         )
-        (if (and (= (type fullpath) 'STR)
-                 (= (LT:path-key fullpath) target))
+        (progn
           (setq found book)
+          (setq *LT_EXCEL_MODE* "reused open workbook by folder and filename")
+        )
+        (if (and (= (type wbname) 'STR)
+                 (= (strcase wbname) targetname))
           (progn
-            (setq result (vl-catch-all-apply 'vlax-get-property (list book 'Name)))
-            (setq wbname (if (vl-catch-all-error-p result) nil (LT:unwrap result)))
-            (setq result (vl-catch-all-apply 'vlax-get-property (list book 'Path)))
-            (setq wbpath (if (vl-catch-all-error-p result) nil (LT:unwrap result)))
-            (if
-              (and
-                (= (type wbname) 'STR)
-                (= (strcase wbname) targetname)
-                (= (type wbpath) 'STR)
-                (= (LT:path-key wbpath) targetdir)
-              )
-              (setq found book)
-            )
+            (setq namecandidate book)
+            (setq namecount (1+ namecount))
           )
         )
+      )
+    )
+  )
+
+  ;; A unique filename match is a safe fallback when Windows/Excel reports
+  ;; a different path form (mapped drive, UNC path, 8.3 path, case difference).
+  (if (and (not found) (= namecount 1))
+    (progn
+      (setq found namecandidate)
+      (setq *LT_EXCEL_MODE* "reused the only open workbook with the register filename")
+    )
+  )
+
+  ;; If more than one workbook has the same filename, do not choose the wrong one.
+  (if (and (not found) (> namecount 1))
+    (setq *LT_LAST_ERROR*
+      (strcat
+        "More than one open Excel workbook is named "
+        targetname
+        ". Close the duplicate workbook windows, leaving the drawing register open, then run TAG again."
       )
     )
   )
@@ -478,6 +507,7 @@
 
 (defun LT:excel-open (path / app books wb sheets ws newfile result openerror)
   (setq *LT_LAST_ERROR* nil
+        *LT_EXCEL_MODE* nil
         newfile (not (findfile path)))
 
   ;; Attach to the running Excel instance where possible.
@@ -499,23 +529,42 @@
       (setq newfile nil)
     )
     ((not newfile)
-      ;; Existing file must be opened, never recreated or SaveAs'd.
-      (setq result (vl-catch-all-apply 'vlax-invoke-method (list books 'Open path)))
-      (if (vl-catch-all-error-p result)
-        (progn
-          ;; Recheck in case Excel opened/activated it before returning an error.
-          (setq wb (LT:find-open-workbook books path))
-          (if wb
-            (setq newfile nil)
-            (setq openerror
-              (strcat
-                "The register file exists but Excel could not open it. It may be open in another Excel process, locked, read-only, or inaccessible: "
-                path
-              )
+      ;; If a same-name workbook is open but not safely identifiable, stop before
+      ;; asking Excel to open another workbook with that name.
+      (if (LT:find-open-name-conflict books path)
+        (setq openerror
+          (if *LT_LAST_ERROR*
+            *LT_LAST_ERROR*
+            (strcat
+              "A workbook named "
+              (LT:filename-only path)
+              " is already open but its path could not be confirmed. Close duplicate Excel windows and leave only the drawing register open, then run TAG again."
             )
           )
         )
-        (setq wb (LT:unwrap result))
+        (progn
+          ;; Existing file must be opened, never recreated or SaveAs'd.
+          (setq result (vl-catch-all-apply 'vlax-invoke-method (list books 'Open path)))
+          (if (vl-catch-all-error-p result)
+            (progn
+              ;; Recheck in case Excel opened/activated it before returning an error.
+              (setq wb (LT:find-open-workbook books path))
+              (if wb
+                (setq newfile nil)
+                (setq openerror
+                  (strcat
+                    "The register file exists but Excel could not open it. It may be open in another Excel process, locked, read-only, or inaccessible: "
+                    path
+                  )
+                )
+              )
+            )
+            (progn
+              (setq wb (LT:unwrap result))
+              (setq *LT_EXCEL_MODE* "opened existing register workbook from AutoCAD")
+            )
+          )
+        )
       )
     )
     (T
@@ -529,6 +578,7 @@
           )
         )
         (setq wb (LT:unwrap (vlax-invoke-method books 'Add)))
+      (setq *LT_EXCEL_MODE* "created a new register workbook")
       )
     )
   )
@@ -811,5 +861,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.5.3 loaded. Commands: TAG, TAGSCALE, TAGRESCALE, TAGCHECK.")
+(princ "\nLT Asset Tagger 0.5.4 loaded. Commands: TAG, TAGSCALE, TAGRESCALE, TAGCHECK.")
 (princ)
