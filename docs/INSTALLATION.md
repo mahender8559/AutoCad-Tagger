@@ -263,3 +263,36 @@ After successful tagging, AutoCAD prints an `Excel mode:` diagnostic:
 - `created a new register workbook`
 
 The command also now checks same-name conflicts before creating a new workbook and only runs `Workbooks.Add` when no conflict exists.
+
+
+## Select which asset details to enter (v0.6.0)
+
+The `TAG` command no longer automatically asks for item description and location. After entering the asset code, it displays a field selector:
+
+```
+Select field [Description/Location/Manufacturer/Model/DNSize/PNRating/Commissioning/Done] <Done>:
+```
+
+Select any fields needed for the current component. After each value is entered, the selector appears again so you can choose another field. Choose `Done` or press Enter when finished.
+
+| Selection | Excel column |
+|---|---|
+| Description | D – Item Description |
+| Location | E – Location/PHX Skid |
+| Manufacturer | F – Manufacturer |
+| Model | G – Model |
+| DNSize | H – DN Size |
+| PNRating | I – PN Rating |
+| Commissioning | J – Date of Commissioning |
+
+Fields not selected remain blank in the new row. The user may select a field again to revise its value before finishing. The tag code, number, applied tag, drawing name, block handle and creation timestamp continue to be recorded as before.
+
+### Test the optional field selector
+
+1. Run `TAG` and enter `TT`.
+2. At the field selector, choose `Description` and enter `Temperature transmitter`.
+3. At the next selector, choose `DNSize` and enter `DN50`.
+4. Choose `Done` (or press Enter).
+5. Insert the bubble.
+6. Verify Excel contains Description and DN Size, while Location, Manufacturer, Model, PN Rating and Commissioning remain blank.
+7. Run another `TAG` and press Enter immediately at the selector. Verify the new row is created with those optional fields blank.
