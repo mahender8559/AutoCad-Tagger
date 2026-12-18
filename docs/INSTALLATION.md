@@ -296,3 +296,52 @@ Fields not selected remain blank in the new row. The user may select a field aga
 5. Insert the bubble.
 6. Verify Excel contains Description and DN Size, while Location, Manufacturer, Model, PN Rating and Commissioning remain blank.
 7. Run another `TAG` and press Enter immediately at the selector. Verify the new row is created with those optional fields blank.
+
+
+## Edit details for an existing tag (v0.7.0)
+
+Use `TAGEDIT` when an asset bubble has already been inserted but some of its Excel details were omitted or need correction.
+
+### Example: add DN size to an existing isolation valve
+
+1. Make sure the current drawing is saved.
+2. Run `TAGEDIT`.
+3. Select the existing `IV` bubble (for example, `IV / 001`).
+4. The command prints the complete asset tag, for example `LT-IV-001`.
+5. At the field selector, choose `DNSize`.
+6. Enter the value, for example `DN100`.
+7. Press Enter or choose `Done`.
+8. The command finds the original Excel register row using the selected block's handle in column L.
+9. It updates column H (DN Size), saves the workbook, and leaves Excel open.
+
+### Fields supported by TAGEDIT
+
+| Selector | Excel column | What it changes |
+|---|---|---|
+| Description | D | Item Description |
+| Location | E | Location/PHX Skid |
+| Manufacturer | F | Manufacturer |
+| Model | G | Model |
+| DNSize | H | DN Size |
+| PNRating | I | PN Rating |
+| Commissioning | J | Date of Commissioning |
+
+Only explicitly selected fields are updated. Every unselected cell remains unchanged. You can select multiple fields and can select the same field again before finishing to revise its value. Enter at the field selector or choose `Done` to finish.
+
+### Matching and safety
+
+- `TAGEDIT` accepts a block named `LT_ASSET_BUBBLE_V3` and reads its `ASSETCODE` and `ASSETNO` attributes.
+- It matches the Excel record by the block handle saved in column L. It does not search by visible tag text alone, because duplicated/copied bubbles could otherwise cause the wrong row to be modified.
+- If no matching handle is found, it reports that no row was changed. This can happen if the bubble was copied after creation, the row was deleted, or the register does not contain the block handle.
+- The command updates the existing row; it does not add a duplicate asset row or change the bubble's tag number.
+- The workbook is saved after a successful edit and remains open.
+
+### TAGEDIT test
+
+1. Create a new `IV` bubble using `TAG` and leave its optional fields blank.
+2. Run `TAGEDIT` and select that exact bubble.
+3. Select `DNSize`, enter `DN100`, and finish.
+4. Verify the original `LT-IV-001` row has `DN100` in column H.
+5. Verify the row count has not increased and the original tag number has not changed.
+6. Run `TAGEDIT` again; select `Manufacturer` and enter a value. Verify DN Size remains `DN100` and Manufacturer is added in column F.
+7. Select a different bubble and verify only its corresponding row is changed.
