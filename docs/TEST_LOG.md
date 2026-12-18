@@ -24,3 +24,7 @@ Only mark a test as PASS after it has been run in Windows AutoCAD with Microsoft
 | Pending | Not provided | v0.7.0 TAGEDIT add DN Size | Selected bubble's existing Excel row gets DN Size in column H; no new row | Not run | NOT RUN | Matches by AutoCAD block handle |
 | Pending | Not provided | v0.7.0 TAGEDIT multiple fields | Only selected metadata columns updated; other existing details unchanged | Not run | NOT RUN | Repeated field selection revises value |
 | Pending | Not provided | v0.7.0 TAGEDIT copied/unregistered bubble | Clear no-matching-handle message; no other row changed | Not run | NOT RUN | Avoids updating duplicate tag by text alone |
+| Pending | Not provided | v0.8.0 unique values in TAG | Existing distinct register values displayed and reusable by list number | Not run | NOT RUN | Data sourced from Excel columns D:J |
+| Pending | Not provided | v0.8.0 add new picker value | N option accepts new text; value appears as choice next use after save | Not run | NOT RUN | Register workbook is opened before selector |
+| Pending | Not provided | v0.8.0 TAGEDIT picker | Existing values available while editing; selected field updates correct row only | Not run | NOT RUN | Match by AutoCAD block handle |
+| Pending | Not provided | v0.8.0 skip field | Enter at value prompt leaves optional field unchanged/blank | Not run | NOT RUN | Skip distinct from new empty value |
