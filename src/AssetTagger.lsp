@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.3.0
+;; LT Asset Tagger - development version 0.4.0
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -230,6 +230,171 @@
   )
 )
 
+;; Drawing-persistent settings are stored in the DWG Named Object Dictionary.
+(defun LT:settings-dict (/ nod entry dict)
+  (setq nod (namedobjdict))
+  (setq entry (dictsearch nod "LT_ASSET_TAGGER"))
+  (if entry
+    (setq dict (cdr (assoc -1 entry)))
+    (progn
+      (setq dict
+        (entmakex
+          (list
+            '(0 . "DICTIONARY")
+            '(100 . "AcDbDictionary")
+            '(280 . 0)
+            '(281 . 1)
+          )
+        )
+      )
+      (if dict (dictadd nod "LT_ASSET_TAGGER" dict))
+    )
+  )
+  dict
+)
+
+(defun LT:get-default-scale (/ dict entry xrec data value)
+  (setq dict (LT:settings-dict))
+  (if dict
+    (progn
+      (setq entry (dictsearch dict "BUBBLE_SCALE"))
+      (if entry
+        (progn
+          (setq xrec (cdr (assoc -1 entry))
+                data (entget xrec)
+                value (cdr (assoc 40 data)))
+          (if (and (numberp value) (> value 0.0))
+            value
+            1.0
+          )
+        )
+        1.0
+      )
+    )
+    1.0
+  )
+)
+
+(defun LT:set-default-scale (scale / dict entry xrec data newdata)
+  (setq dict (LT:settings-dict))
+  (if (not dict)
+    nil
+    (progn
+      (setq entry (dictsearch dict "BUBBLE_SCALE"))
+      (if entry
+        (progn
+          (setq xrec (cdr (assoc -1 entry))
+                data (entget xrec))
+          (if (assoc 40 data)
+            (setq newdata (subst (cons 40 scale) (assoc 40 data) data))
+            (setq newdata (append data (list (cons 40 scale))))
+          )
+          (if (entmod newdata) T nil)
+        )
+        (progn
+          (setq xrec
+            (entmakex
+              (list
+                '(0 . "XRECORD")
+                '(100 . "AcDbXrecord")
+                '(280 . 1)
+                (cons 40 scale)
+              )
+            )
+          )
+          (if (and xrec (dictadd dict "BUBBLE_SCALE" xrec))
+            T
+            nil
+          )
+        )
+      )
+    )
+  )
+)
+
+(defun c:TAGSCALE (/ current requested saved)
+  (setq current (LT:get-default-scale))
+  (princ
+    (strcat
+      "\nCurrent default bubble scale for this drawing: "
+      (rtos current 2 3)
+    )
+  )
+  (setq requested (getreal "\nNew default bubble scale <Enter keeps current>: "))
+  (cond
+    ((null requested)
+      (princ
+        (strcat
+          "\nDefault bubble scale unchanged at "
+          (rtos current 2 3)
+        )
+      )
+    )
+    ((<= requested 0.0)
+      (princ "\nScale must be greater than zero. Run TAGSCALE again.")
+    )
+    (T
+      (setq saved (LT:set-default-scale requested))
+      (if saved
+        (princ
+          (strcat
+            "\nDefault bubble scale saved in this DWG: "
+            (rtos requested 2 3)
+            ". Future TAG insertions will use this scale."
+          )
+        )
+        (princ "\nCould not save the setting in this DWG.")
+      )
+    )
+  )
+  (princ)
+)
+
+(defun c:TAGRESCALE (/ ss factor i en data base count)
+  (princ "\nSelect one or more LT asset bubbles to resize: ")
+  (setq ss (ssget '((0 . "INSERT") (2 . "LT_ASSET_BUBBLE_V3"))))
+  (if ss
+    (progn
+      (setq factor (getreal "\nRelative scale multiplier (e.g. 1.25 larger, 0.8 smaller): "))
+      (cond
+        ((null factor)
+          (princ "\nResize cancelled.")
+        )
+        ((<= factor 0.0)
+          (princ "\nScale multiplier must be greater than zero. Run TAGRESCALE again.")
+        )
+        (T
+          (setq i 0 count 0)
+          (while (< i (sslength ss))
+            (setq en (ssname ss i)
+                  data (entget en)
+                  base (cdr (assoc 10 data)))
+            (if (and base (entget en))
+              (progn
+                ;; Use AutoCAD SCALE so the block geometry and its attributes scale together.
+                (command "_.SCALE" en "" base factor)
+                (setq count (1+ count))
+              )
+            )
+            (setq i (1+ i))
+          )
+          (princ
+            (strcat
+              "\nResized "
+              (itoa count)
+              " selected bubble(s) by factor "
+              (rtos factor 2 3)
+              "."
+            )
+          )
+        )
+      )
+    )
+    (princ "\nNo asset bubbles selected.")
+  )
+  (princ)
+)
+
 (defun LT:excel-open (path / app books wb sheets ws newfile)
   (setq newfile (not (findfile path)))
   (setq app (vlax-get-or-create-object "Excel.Application"))
@@ -380,13 +545,8 @@
         (progn
           (setq desc (getstring T "\nItem description <blank>: "))
           (setq loc (getstring T "\nLocation / PHX skid <blank>: "))
-          (setq bubblescale (getreal "\nBubble scale factor <1.0>: "))
-          (if (null bubblescale) (setq bubblescale 1.0))
-          (while (<= bubblescale 0.0)
-            (princ "\nScale factor must be greater than zero.")
-            (setq bubblescale (getreal "\nBubble scale factor <1.0>: "))
-            (if (null bubblescale) (setq bubblescale 1.0))
-          )
+          ;; Use the drawing-persistent default set by TAGSCALE.
+          (setq bubblescale (LT:get-default-scale))
           (setq path (LT:register-path))
           (setq result (vl-catch-all-apply 'LT:excel-open (list path)))
           (if (vl-catch-all-error-p result)
@@ -510,5 +670,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.3.0 loaded. Type TAG to create a scalable plain circular bubble tag; TAGCHECK to list tags.")
+(princ "\nLT Asset Tagger 0.4.0 loaded. Commands: TAG, TAGSCALE, TAGRESCALE, TAGCHECK.")
 (princ)
