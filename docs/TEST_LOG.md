@@ -21,3 +21,6 @@ Only mark a test as PASS after it has been run in Windows AutoCAD with Microsoft
 | Pending | Not provided | v0.5.5 new register filename conflict | No Workbooks.Add/SaveAs when filename conflict is detected | Not run | NOT RUN | Fixed conditional branch |
 | Pending | Not provided | v0.6.0 selective metadata fields | Selected fields written to Excel D:J; unselected fields blank | Not run | NOT RUN | Test Description + DNSize and Done |
 | Pending | Not provided | v0.6.0 no optional fields | Enter at selector and create tag with blank optional cells | Not run | NOT RUN | Ensure metadata is optional |
+| Pending | Not provided | v0.7.0 TAGEDIT add DN Size | Selected bubble's existing Excel row gets DN Size in column H; no new row | Not run | NOT RUN | Matches by AutoCAD block handle |
+| Pending | Not provided | v0.7.0 TAGEDIT multiple fields | Only selected metadata columns updated; other existing details unchanged | Not run | NOT RUN | Repeated field selection revises value |
+| Pending | Not provided | v0.7.0 TAGEDIT copied/unregistered bubble | Clear no-matching-handle message; no other row changed | Not run | NOT RUN | Avoids updating duplicate tag by text alone |
