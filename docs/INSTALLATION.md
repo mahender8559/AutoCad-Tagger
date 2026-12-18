@@ -100,3 +100,24 @@ Expected bubble:
 - Dark linework on a light background
 
 If the bubble is too large or too small relative to the P&ID symbols, report the approximate desired diameter or upload a zoomed-out screenshot showing the tag beside a typical instrument symbol. The current initial diameter is 10 drawing units.
+
+
+## Plain circular bubble (v0.2.1)
+
+The current block definition is `LT_ASSET_BUBBLE_V3` and intentionally contains:
+- One circle outline.
+- `ASSETCODE` centred in the upper part of the circle (example: `TT`).
+- `ASSETNO` centred in the lower part of the circle (example: `001`).
+- **No horizontal divider and no connector line.**
+
+The full `LT-TT-001` tag remains in the Excel register. The drawing shows only the two-line bubble contents, as in the latest reference image.
+
+The block name was changed from V2 to V3 so reloading the LISP creates a new definition rather than reusing an older divider/connector block already stored in the DWG. Old tags are retained and are still included in sequence detection.
+
+### Visual verification
+
+1. Reload the latest `src/AssetTagger.lsp` using `APPLOAD`.
+2. Run `TAG` and enter `TT`.
+3. Insert the tag near an instrument symbol.
+4. Check that the circle has no middle line or side connector, with `TT` above `001`.
+5. In the existing test drawing, the next TT number should normally be `002` because the earlier `TT/001` has already been created.
