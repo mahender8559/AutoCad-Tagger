@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.4.0
+;; LT Asset Tagger - development version 0.5.0
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -395,18 +395,63 @@
   (princ)
 )
 
-(defun LT:excel-open (path / app books wb sheets ws newfile)
-  (setq newfile (not (findfile path)))
-  (setq app (vlax-get-or-create-object "Excel.Application"))
-  (vlax-put-property app 'Visible :vlax-true)
-  (vlax-put-property app 'DisplayAlerts :vlax-false)
-  (setq books (LT:unwrap (vlax-get-property app 'Workbooks)))
-  (if newfile
-    (setq wb (LT:unwrap (vlax-invoke-method books 'Add)))
-    (setq wb (LT:unwrap (vlax-invoke-method books 'Open path)))
+(defun LT:path-key (path)
+  (strcase (vl-string-translate "/" "\\" path))
+)
+
+(defun LT:find-open-workbook (books path / found book fullpath result)
+  ;; Search the active Excel instance before attempting to open the file again.
+  (setq found nil)
+  (vlax-for book books
+    (setq result
+      (vl-catch-all-apply 'vlax-get-property (list book 'FullName)))
+    (if (not (vl-catch-all-error-p result))
+      (progn
+        (setq fullpath (LT:unwrap result))
+        (if
+          (and
+            (= (type fullpath) 'STR)
+            (= (LT:path-key fullpath) (LT:path-key path))
+          )
+          (setq found book)
+        )
+      )
+    )
   )
+  found
+)
+
+(defun LT:excel-open (path / app books wb sheets ws newfile result)
+  (setq newfile (not (findfile path)))
+
+  ;; Attach to an already-running Excel instance first. Only create Excel
+  ;; when no active instance is available.
+  (setq result
+    (vl-catch-all-apply 'vlax-get-object (list "Excel.Application")))
+  (if (vl-catch-all-error-p result)
+    (setq app (vlax-get-or-create-object "Excel.Application"))
+    (setq app (LT:unwrap result))
+  )
+
+  (vlax-put-property app 'Visible :vlax-true)
+  (setq books (LT:unwrap (vlax-get-property app 'Workbooks)))
+
+  ;; If the target register is already open, reuse that exact workbook.
+  (setq wb (LT:find-open-workbook books path))
+  (if wb
+    (progn
+      (vlax-invoke-method wb 'Activate)
+      (setq newfile nil)
+    )
+    (if newfile
+      (setq wb (LT:unwrap (vlax-invoke-method books 'Add)))
+      (setq wb (LT:unwrap (vlax-invoke-method books 'Open path)))
+    )
+  )
+
   (setq sheets (LT:unwrap (vlax-get-property wb 'Worksheets)))
   (setq ws (LT:unwrap (vlax-get-property sheets 'Item 1)))
+
   (if newfile
     (progn
       (vlax-put-property ws 'Name "Assets")
@@ -491,12 +536,11 @@
     (menucmd "M=$(edtime,$(getvar,date),YYYY-MO-DD HH:MM:SS)"))
 )
 
-(defun LT:excel-close-save (app wb)
+(defun LT:excel-save-keep-open (app wb)
+  ;; Save the live workbook but deliberately leave Excel and the workbook open.
   (vlax-invoke-method wb 'Save)
-  (vlax-invoke-method wb 'Close :vlax-true)
-  (vlax-invoke-method app 'Quit)
-  (vlax-release-object wb)
-  (vlax-release-object app)
+  (vlax-invoke-method wb 'Activate)
+  (vlax-put-property app 'Visible :vlax-true)
 )
 
 (defun LT:format-number (number)
@@ -517,14 +561,8 @@
                 result ok oldlayer oldattreq oldattdia bubblescale)
   (setq olderr *error*)
   (defun *error* (msg)
-    (if (and wb app)
-      (progn
-        (vl-catch-all-apply
-          'vlax-invoke-method (list wb 'Close :vlax-false))
-        (vl-catch-all-apply
-          'vlax-invoke-method (list app 'Quit))
-      )
-    )
+    ;; Keep Excel and its workbook open for inspection, even after an AutoCAD-side error.
+    ;; Do not close the workbook or quit Excel from the error handler.
     (if oldlayer (setvar "CLAYER" oldlayer))
     (if (numberp oldattreq) (setvar "ATTREQ" oldattreq))
     (if (numberp oldattdia) (setvar "ATTDIA" oldattdia))
@@ -588,7 +626,7 @@
                         ed (if ins (entget ins) nil))
                   (if (not (and ed (= (cdr (assoc 0 ed)) "INSERT")))
                     (progn
-                      (LT:excel-close-save app wb)
+                      (LT:excel-save-keep-open app wb)
                       (setq app nil wb nil)
                       (princ "\nBlock insertion was not completed; no Excel row was added.")
                     )
@@ -601,12 +639,12 @@
                       (if (vl-catch-all-error-p ok)
                         (progn
                           (entdel ins)
-                          (LT:excel-close-save app wb)
+                          (LT:excel-save-keep-open app wb)
                           (setq app nil wb nil)
                           (princ "\nExcel write failed; inserted block was rolled back.")
                         )
                         (progn
-                          (LT:excel-close-save app wb)
+                          (LT:excel-save-keep-open app wb)
                           (setq app nil wb nil)
                           (princ (strcat "\nCreated and registered: " tag))
                           (princ (strcat "\nRegister: " path))
@@ -616,7 +654,7 @@
                   )
                 )
                 (progn
-                  (LT:excel-close-save app wb)
+                  (LT:excel-save-keep-open app wb)
                   (setq app nil wb nil)
                   (princ "\nCancelled. No tag was created.")
                 )
@@ -670,5 +708,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.4.0 loaded. Commands: TAG, TAGSCALE, TAGRESCALE, TAGCHECK.")
+(princ "\nLT Asset Tagger 0.5.0 loaded. Commands: TAG, TAGSCALE, TAGRESCALE, TAGCHECK.")
 (princ)
