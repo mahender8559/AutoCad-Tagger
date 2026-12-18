@@ -2,23 +2,29 @@
 
 AutoLISP utility for assigning unique asset tags in AutoCAD and maintaining a **separate Excel register for each DWG**.
 
-## Current configuration (v0.6.0)
+## Current configuration (v0.7.0)
 
-- AutoCAD command: `TAG`
-- Register tag format: `LT-<ASSET_CODE>-<NNN>` (example: `LT-TT-001`)
-- Drawing appearance: plain circle with the asset code centred in the upper half and the zero-padded number centred in the lower half (example: `TT` above `001`)
+- AutoCAD command: `TAG` — create a new asset bubble and register row.
+- AutoCAD command: `TAGEDIT` — add or revise details for an existing bubble and update its existing Excel row.
+- Register tag format: `LT-<ASSET_CODE>-<NNN>` (example: `LT-TT-001`).
+- Drawing appearance: plain circle with the asset code centred in the upper half and the zero-padded number centred in the lower half (example: `TT` above `001`).
 - No horizontal divider and no side connector.
-- Interactive proportional bubble scale at insertion; default is 1.0 (e.g. 1.5 enlarges by 50%, 2.0 doubles the size).
-- Block: `LT_ASSET_BUBBLE_V3`
-- Layer: `ASSET-TAGS` (ACI 7, adapts to dark/light backgrounds)
-- Workbook: `<DWGNAME>_AssetRegister.xlsx` beside the DWG
-- Live Excel integration: reuses the open register workbook when it is open in the active Excel instance, matches by full path (including Path + Name fallback), saves each new row immediately, and leaves Excel/workbook open.
-- Duplicate-save protection: never calls SaveAs when the target register workbook is already open; refuses ambiguous same-name conflicts rather than showing Excel's duplicate-name SaveAs dialog.
-- Default size: set once per DWG using `TAGSCALE`; stored in the drawing Named Object Dictionary and retained after closing/reopening the DWG.
-- Individual size: use `TAGRESCALE` to select one or more existing bubbles and scale them relative to their current size.
-- Sequence: independent by asset code; next number is based on the highest matching number found in the workbook or current drawing.
+- Block: `LT_ASSET_BUBBLE_V3`.
+- Layer: `ASSET-TAGS` (ACI 7, adapts to dark/light backgrounds).
+- Workbook: `<DWGNAME>_AssetRegister.xlsx` beside the DWG.
+- Live Excel integration: reuses the open register workbook when available, saves each update immediately, and leaves Excel/workbook open.
+- Optional asset details: choose Description, Location, Manufacturer, Model, DN Size, PN Rating and/or Commissioning. Unselected fields remain unchanged/blank.
+- Default bubble size: set per drawing with `TAGSCALE`; stored in the DWG.
+- Existing bubble resizing: `TAGRESCALE` resizes selected bubbles without changing the drawing default.
+- Numbering: independent by asset code; the next number is based on the highest matching number found in the workbook or current drawing.
 
-The full tag including the `LT-` prefix remains in Excel. The drawing bubble displays only the instrument code and sequence number, matching the latest supplied reference image.
+The full tag including the `LT-` prefix remains in Excel. The drawing bubble displays only the instrument code and sequence number.
+
+## Edit details after a tag has been placed
+
+Use `TAGEDIT`, select one existing `LT_ASSET_BUBBLE_V3` bubble, then choose the fields to add or revise. The command locates the original Excel row using the selected block's AutoCAD handle (stored in column L) and updates only the selected columns. For example, select `DNSize` and enter `DN100`; other details stay as they were.
+
+The command intentionally does not match copied bubbles by tag text because copied blocks can have duplicate tag numbers. A copied bubble without its own register row is reported instead of updating the wrong asset.
 
 ## Files
 
@@ -35,12 +41,10 @@ The LISP creates the actual `.xlsx` workbook automatically on first use. The CSV
 - Microsoft Excel desktop installed.
 - A saved DWG in a writable folder.
 
-## Current development status
+## Development status
 
-**v0.3.0 – plain circular bubble with proportional insertion scale.** Enter a scale factor at each `TAG` insertion or press Enter for 1.0. The scale prompt has not yet been tested in the user's AutoCAD installation. Earlier testing successfully created the Excel workbook, wrote the headers, and recorded a first test asset row. The v0.2.1 block geometry has not yet been tested in the user's AutoCAD installation. Test only on a copy of a drawing first.
-
-The operator chooses an asset code, then selects only the asset-register fields needed for that item (description, location, manufacturer, model, DN size, PN rating, commissioning date) and picks the insertion point. `TAG` uses the saved drawing default without asking for scale. Use `TAGSCALE` to change the default, or `TAGRESCALE` for selected existing bubbles. The utility does not automatically detect P&ID symbols.
+**v0.7.0 – existing asset detail editing added; awaiting in-AutoCAD test.** The user has confirmed the bubble appearance, drawing-wide scale, individual bubble scaling, optional field selection during tag creation, and the core Excel register workflow. The new `TAGEDIT` command still needs testing in the user's AutoCAD installation.
 
 ## Iteration process
 
-Please report the exact AutoCAD command-line output, AutoCAD version, what action was taken, and whether the bubble or register row was created. The LISP and test log will be updated from those results.
+Please report the exact AutoCAD command-line output, AutoCAD version, what action was taken, and whether the correct Excel row changed. The LISP and test log will be updated from those results.
