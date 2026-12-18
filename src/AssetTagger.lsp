@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.1.0
+;; LT Asset Tagger - development version 0.1.4
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -274,7 +274,7 @@
 
 (defun LT:excel-close-save (app wb)
   (vlax-invoke-method wb 'Save)
-  (vlax-invoke-method wb 'Close)
+  (vlax-invoke-method wb 'Close :vlax-true)
   (vlax-invoke-method app 'Quit)
   (vlax-release-object wb)
   (vlax-release-object app)
