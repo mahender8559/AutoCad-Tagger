@@ -244,3 +244,22 @@ The Excel connection routine no longer calls an undefined AutoLISP `ERROR` funct
 - A workbook with the same target filename is already open but does not match the expected path.
 
 Instead, `LT:excel-open` records a diagnostic in `*LT_LAST_ERROR*` and returns nil. The `TAG` command displays that diagnostic without crashing through an undefined function call.
+
+
+## Already-open register matching update (v0.5.5)
+
+The current workbook lookup order is:
+1. Exact workbook `FullName` path.
+2. Workbook `Path` + `Name`.
+3. A unique open workbook with the same filename, used when Windows/Excel path forms differ (for example, mapped-drive vs UNC path).
+
+If more than one workbook has the same filename and no exact path match can be confirmed, the routine refuses to choose the wrong one. Close the duplicate workbook windows and leave the drawing-specific register open.
+
+After successful tagging, AutoCAD prints an `Excel mode:` diagnostic:
+- `reused open workbook by exact full path`
+- `reused open workbook by folder and filename`
+- `reused the only open workbook with the register filename`
+- `opened existing register workbook from AutoCAD`
+- `created a new register workbook`
+
+The command also now checks same-name conflicts before creating a new workbook and only runs `Workbooks.Add` when no conflict exists.
