@@ -8,3 +8,5 @@ Only mark a test as PASS after it has been run in Windows AutoCAD with Microsoft
 | Pending | Not provided | v0.2.0 circular bubble | Circle with code above number below; Excel full tag retained | Not run | NOT RUN | First bubble block release |
 | Pending | Not provided | v0.2.1 plain circular bubble | Circle only; TT centred above 001; no divider/connector | Not run | NOT RUN | New block name V3 avoids old V2 geometry |
 | Pending | Not provided | v0.3.0 scale factor 1.0 / 1.5 / 2.0 | Proportional bubble sizes; default 1.0 | Not run | NOT RUN | Awaiting user's AutoCAD test |
+| Pending | Not provided | v0.4.0 TAGSCALE persistence | Default scale retained after DWG close/reopen and used by new TAG | Not run | NOT RUN | DWG NOD/XRECORD setting |
+| Pending | Not provided | v0.4.0 TAGRESCALE | Only selected bubble(s) resized by relative multiplier | Not run | NOT RUN | Uses AutoCAD SCALE command |
