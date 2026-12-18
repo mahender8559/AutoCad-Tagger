@@ -16,3 +16,6 @@ Only mark a test as PASS after it has been run in Windows AutoCAD with Microsoft
 | Pending | Not provided | v0.5.1 same-name conflict | Stops with clear error; does not show Excel SaveAs conflict | Not run | NOT RUN | Existing workbook must not be overwritten |
 | Pending | Not provided | v0.5.2 filename helper | Open workbook lookup proceeds without VL-FILENAME-NONDIRECTORY error | Not run | NOT RUN | Portable basename extraction |
 | Pending | Not provided | v0.5.3 connection conflict | No undefined ERROR function; clear connection diagnostic returned | Not run | NOT RUN | Tests failure path without aborting command |
+| Pending | Not provided | v0.5.5 open workbook exact-path reuse | Existing open workbook reused and mode diagnostic identifies exact path | Not run | NOT RUN | Confirm with register left open before TAG |
+| Pending | Not provided | v0.5.5 open workbook unique filename fallback | Unique workbook with register filename reused if path alias differs | Not run | NOT RUN | Avoid wrong workbook selection when duplicates exist |
+| Pending | Not provided | v0.5.5 new register filename conflict | No Workbooks.Add/SaveAs when filename conflict is detected | Not run | NOT RUN | Fixed conditional branch |
