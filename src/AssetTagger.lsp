@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.1.4
+;; LT Asset Tagger - development version 0.2.0
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -7,9 +7,11 @@
 (vl-load-com)
 
 (setq *LT_PREFIX* "LT")
-(setq *LT_BLOCK* "LT_ASSET_TAG")
+(setq *LT_BLOCK* "LT_ASSET_BUBBLE_V2")
 (setq *LT_LAYER* "ASSET-TAGS")
-(setq *LT_TEXT_HEIGHT* 2.5)
+(setq *LT_BUBBLE_RADIUS* 5.0)
+(setq *LT_TEXT_HEIGHT* 2.3)
+(setq *LT_BUBBLE_EXTENSION* 2.5)
 
 (defun LT:cell (ws row col / cells cell)
   (setq cells (LT:unwrap (vlax-get-property ws 'Cells)))
@@ -35,7 +37,8 @@
   (vlax-put-property (LT:cell ws row col) 'Value2 val)
 )
 
-(defun LT:ensure-layer ()
+(defun LT:ensure-layer (/ rec data)
+  ;; ACI 7 adapts to dark/light AutoCAD backgrounds.
   (if (not (tblsearch "LAYER" *LT_LAYER*))
     (entmake
       (list '(0 . "LAYER")
@@ -43,15 +46,54 @@
             '(100 . "AcDbLayerTableRecord")
             (cons 2 *LT_LAYER*)
             '(70 . 0)
-            '(62 . 2)
+            '(62 . 7)
             '(6 . "Continuous"))
+    )
+    (progn
+      (setq rec (tblobjname "LAYER" *LT_LAYER*)
+            data (entget rec))
+      (if (assoc 62 data)
+        (entmod (subst '(62 . 7) (assoc 62 data) data))
+        (entmod (append data '((62 . 7))))
+      )
     )
   )
 )
 
-(defun LT:ensure-block ()
+(defun LT:make-attdef (attname prompt default x y /)
+  (entmake
+    (list
+      '(0 . "ATTDEF")
+      '(100 . "AcDbEntity")
+      '(8 . "0")
+      '(100 . "AcDbText")
+      (list 10 x y 0.0)
+      (cons 40 *LT_TEXT_HEIGHT*)
+      (cons 1 default)
+      '(50 . 0.0)
+      '(41 . 1.0)
+      '(51 . 0.0)
+      '(7 . "Standard")
+      '(71 . 0)
+      '(72 . 1)
+      (list 11 x y 0.0)
+      '(210 0.0 0.0 1.0)
+      '(100 . "AcDbAttributeDefinition")
+      '(280 . 0)
+      (cons 3 prompt)
+      (cons 2 attname)
+      '(70 . 0)
+      '(73 . 0)
+      '(74 . 2)
+    )
+  )
+)
+
+(defun LT:ensure-block (/ r ext)
   (if (not (tblsearch "BLOCK" *LT_BLOCK*))
     (progn
+      (setq r *LT_BUBBLE_RADIUS*
+            ext (+ *LT_BUBBLE_RADIUS* *LT_BUBBLE_EXTENSION*))
       (if
         (not
           (entmake
@@ -66,36 +108,47 @@
                   '(1 . ""))
           )
         )
-        (error "Could not create asset tag block definition.")
+        (error "Could not create instrument bubble block.")
       )
+      ;; Instrument bubble outline.
       (if
         (not
           (entmake
-            (list '(0 . "ATTDEF")
+            (list '(0 . "CIRCLE")
                   '(100 . "AcDbEntity")
                   '(8 . "0")
-                  '(100 . "AcDbText")
+                  '(100 . "AcDbCircle")
                   '(10 0.0 0.0 0.0)
-                  (cons 40 *LT_TEXT_HEIGHT*)
-                  '(1 . "LT-TT-001")
-                  '(50 . 0.0)
-                  '(41 . 1.0)
-                  '(51 . 0.0)
-                  '(7 . "Standard")
-                  '(71 . 0)
-                  '(72 . 0)
-                  '(11 0.0 0.0 0.0)
-                  '(210 0.0 0.0 1.0)
-                  '(100 . "AcDbAttributeDefinition")
-                  '(280 . 0)
-                  '(3 . "Applied Asset Tag")
-                  '(2 . "ASSETTAG")
-                  '(70 . 0)
-                  '(73 . 0)
-                  '(74 . 0))
+                  (cons 40 r)
+                  '(210 0.0 0.0 1.0))
           )
         )
-        (error "Could not create asset tag attribute definition.")
+        (error "Could not create instrument bubble circle.")
+      )
+      ;; Horizontal divider and short right-hand connection stub.
+      (entmake
+        (list '(0 . "LINE")
+              '(100 . "AcDbEntity")
+              '(8 . "0")
+              '(100 . "AcDbLine")
+              (list 10 (- r) 0.0 0.0)
+              (list 11 r 0.0 0.0))
+      )
+      (entmake
+        (list '(0 . "LINE")
+              '(100 . "AcDbEntity")
+              '(8 . "0")
+              '(100 . "AcDbLine")
+              (list 10 r 0.0 0.0)
+              (list 11 ext 0.0 0.0))
+      )
+      ;; Upper half: instrument function (e.g. TT).
+      (if (not (LT:make-attdef "ASSETCODE" "Asset code" "TT" 0.0 (* r 0.48)))
+        (error "Could not create instrument code attribute.")
+      )
+      ;; Lower half: sequential number (e.g. 001).
+      (if (not (LT:make-attdef "ASSETNO" "Asset number" "001" 0.0 (* r -0.48)))
+        (error "Could not create instrument number attribute.")
       )
       (if
         (not
@@ -106,7 +159,7 @@
                   '(100 . "AcDbBlockEnd"))
           )
         )
-        (error "Could not finish asset tag block definition.")
+        (error "Could not finish instrument bubble block.")
       )
     )
   )
@@ -135,9 +188,9 @@
   )
 )
 
-(defun LT:max-in-drawing (code / ss i en ed val mx nxt ad)
+(defun LT:max-in-drawing (code / ss i en ed val mx nxt ad acode anum atag)
   (setq mx 0)
-  ;; Scan visible TEXT and MTEXT tags.
+  ;; Keep compatibility with any old full-tag TEXT/MTEXT labels.
   (if (setq ss (ssget "_X" '((0 . "TEXT,MTEXT"))))
     (progn
       (setq i 0)
@@ -150,18 +203,31 @@
       )
     )
   )
-  ;; Scan attribute values in inserted blocks.
+  ;; Read both legacy ASSETTAG values and the new split ASSETCODE/ASSETNO attributes.
   (if (setq ss (ssget "_X" '((0 . "INSERT") (66 . 1))))
     (progn
       (setq i 0)
       (while (< i (sslength ss))
         (setq en (ssname ss i)
-              nxt (entnext en))
+              nxt (entnext en)
+              acode nil
+              anum nil)
         (while (and nxt (= "ATTRIB" (cdr (assoc 0 (entget nxt)))))
           (setq ad (entget nxt)
-                val (cdr (assoc 1 ad))
-                mx (max mx (LT:tag-number val code)))
+                atag (strcase (if (assoc 2 ad) (cdr (assoc 2 ad)) ""))
+                val (cdr (assoc 1 ad)))
+          (cond
+            ((= atag "ASSETTAG")
+              (setq mx (max mx (LT:tag-number val code))))
+            ((= atag "ASSETCODE")
+              (setq acode (strcase val)))
+            ((= atag "ASSETNO")
+              (setq anum (atoi val)))
+          )
           (setq nxt (entnext nxt))
+        )
+        (if (and acode anum (= acode (strcase code)))
+          (setq mx (max mx anum))
         )
         (setq i (1+ i))
       )
@@ -260,16 +326,21 @@
   (list mx (1+ lastrow))
 )
 
-(defun LT:excel-append (ws row code num tag desc loc handle /)
+(defun LT:excel-append (ws row code num tag desc loc handle / hcell)
   (LT:setcell ws row 1 code)
   (LT:setcell ws row 2 num)
   (LT:setcell ws row 3 tag)
   (LT:setcell ws row 4 desc)
   (LT:setcell ws row 5 loc)
   (LT:setcell ws row 11 (getvar "DWGNAME"))
+  ;; Handles are hexadecimal strings. Force Excel text format to avoid
+  ;; converting long handles into scientific notation or corrupt numbers.
+  (setq hcell (LT:cell ws row 12))
+  (vlax-put-property hcell 'NumberFormat "@")
   (LT:setcell ws row 12 handle)
+  ;; EDTIME uses MO for month and MM for minutes.
   (LT:setcell ws row 13
-    (menucmd "M=$(edtime,$(getvar,date),YYYY-MM-DD HH:MM:SS)"))
+    (menucmd "M=$(edtime,$(getvar,date),YYYY-MO-DD HH:MM:SS)"))
 )
 
 (defun LT:excel-close-save (app wb)
@@ -280,9 +351,8 @@
   (vlax-release-object app)
 )
 
-(defun LT:make-tag (code number)
+(defun LT:format-number (number)
   (strcat
-    *LT_PREFIX* "-" code "-"
     (cond
       ((< number 10) "00")
       ((< number 100) "0")
@@ -290,8 +360,12 @@
     (itoa number))
 )
 
+(defun LT:make-tag (code number)
+  (strcat *LT_PREFIX* "-" code "-" (LT:format-number number))
+)
+
 (defun c:TAG (/ *error* olderr code desc loc path xldata app wb ws vals
-                excelmax nextrow dwgmax nextnum tag pt ins ed handle
+                excelmax nextrow dwgmax nextnum tag numtxt pt ins ed handle
                 result ok oldlayer)
   (setq olderr *error*)
   (defun *error* (msg)
@@ -338,7 +412,8 @@
                     nextrow (cadr vals))
               (setq dwgmax (LT:max-in-drawing code))
               (setq nextnum (1+ (max excelmax dwgmax)))
-              (setq tag (LT:make-tag code nextnum))
+              (setq tag (LT:make-tag code nextnum)
+                    numtxt (LT:format-number nextnum))
               (LT:ensure-layer)
               (LT:ensure-block)
               (setq pt (getpoint (strcat "\nInsertion point for " tag ": ")))
@@ -346,7 +421,8 @@
                 (progn
                   (setq oldlayer (getvar "CLAYER"))
                   (setvar "CLAYER" *LT_LAYER*)
-                  (command "_.-INSERT" *LT_BLOCK* pt "1" "1" "0" tag)
+                  ;; The bubble has two visible attributes: code above and number below.
+                  (command "_.-INSERT" *LT_BLOCK* pt "1" "1" "0" code numtxt)
                   (setvar "CLAYER" oldlayer)
                   (setq oldlayer nil)
                   (setq ins (entlast)
@@ -396,23 +472,37 @@
   (princ)
 )
 
-(defun c:TAGCHECK (/ ss i en nxt ad val cnt)
+(defun c:TAGCHECK (/ ss i en nxt ad val cnt acode anum atag)
   (setq cnt 0)
   (if (setq ss (ssget "_X" '((0 . "INSERT") (66 . 1))))
     (progn
       (setq i 0)
       (while (< i (sslength ss))
         (setq en (ssname ss i)
-              nxt (entnext en))
+              nxt (entnext en)
+              acode nil
+              anum nil
+              atag nil)
         (while (and nxt (= "ATTRIB" (cdr (assoc 0 (entget nxt)))))
           (setq ad (entget nxt)
                 val (cdr (assoc 1 ad)))
-          (if (wcmatch (strcase val) "LT-*-###")
-            (progn
-              (setq cnt (1+ cnt))
-              (princ (strcat "\n" val)))
+          (cond
+            ((= (strcase (if (assoc 2 ad) (cdr (assoc 2 ad)) "")) "ASSETTAG")
+              (setq atag val))
+            ((= (strcase (if (assoc 2 ad) (cdr (assoc 2 ad)) "")) "ASSETCODE")
+              (setq acode val))
+            ((= (strcase (if (assoc 2 ad) (cdr (assoc 2 ad)) "")) "ASSETNO")
+              (setq anum val))
           )
           (setq nxt (entnext nxt))
+        )
+        (cond
+          (atag
+            (setq cnt (1+ cnt))
+            (princ (strcat "\n" atag)))
+          ((and acode anum)
+            (setq cnt (1+ cnt))
+            (princ (strcat "\n" (LT:make-tag (strcase acode) (atoi anum)))))
         )
         (setq i (1+ i))
       )
@@ -421,6 +511,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-
-(princ "\nLT Asset Tagger 0.1.0 loaded. Type TAG to create a tag; TAGCHECK to list block tags.")
+(princ "\nLT Asset Tagger 0.2.0 loaded. Type TAG to create a bubble tag; TAGCHECK to list tags.")
 (princ)
