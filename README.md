@@ -2,7 +2,7 @@
 
 AutoLISP utility for assigning unique asset tags in AutoCAD and maintaining a **separate Excel register for each DWG**.
 
-## Current configuration (v0.5.0)
+## Current configuration (v0.5.1)
 
 - AutoCAD command: `TAG`
 - Register tag format: `LT-<ASSET_CODE>-<NNN>` (example: `LT-TT-001`)
@@ -12,7 +12,8 @@ AutoLISP utility for assigning unique asset tags in AutoCAD and maintaining a **
 - Block: `LT_ASSET_BUBBLE_V3`
 - Layer: `ASSET-TAGS` (ACI 7, adapts to dark/light backgrounds)
 - Workbook: `<DWGNAME>_AssetRegister.xlsx` beside the DWG
-- Live Excel integration: reuses the open register workbook when it is open in the active Excel instance, saves each new row immediately, and leaves Excel/workbook open.
+- Live Excel integration: reuses the open register workbook when it is open in the active Excel instance, matches by full path (including Path + Name fallback), saves each new row immediately, and leaves Excel/workbook open.
+- Duplicate-save protection: never calls SaveAs when the target register workbook is already open; refuses ambiguous same-name conflicts rather than showing Excel's duplicate-name SaveAs dialog.
 - Default size: set once per DWG using `TAGSCALE`; stored in the drawing Named Object Dictionary and retained after closing/reopening the DWG.
 - Individual size: use `TAGRESCALE` to select one or more existing bubbles and scale them relative to their current size.
 - Sequence: independent by asset code; next number is based on the highest matching number found in the workbook or current drawing.
