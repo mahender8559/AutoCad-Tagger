@@ -2,17 +2,18 @@
 
 AutoLISP utility for assigning unique asset tags in AutoCAD and maintaining a **separate Excel register for each DWG**.
 
-## Current configuration (v0.2.0)
+## Current configuration (v0.2.1)
 
 - AutoCAD command: `TAG`
 - Register tag format: `LT-<ASSET_CODE>-<NNN>` (example: `LT-TT-001`)
-- Drawing appearance: circular P&ID instrument bubble with asset code in the upper half and zero-padded number in the lower half (example: `TT` above `001`)
-- Block: `LT_ASSET_BUBBLE_V2`
+- Drawing appearance: plain circle with the asset code centred in the upper half and the zero-padded number centred in the lower half (example: `TT` above `001`)
+- No horizontal divider and no side connector.
+- Block: `LT_ASSET_BUBBLE_V3`
 - Layer: `ASSET-TAGS` (ACI 7, adapts to dark/light backgrounds)
 - Workbook: `<DWGNAME>_AssetRegister.xlsx` beside the DWG
 - Sequence: independent by asset code; next number is based on the highest matching number found in the workbook or current drawing.
 
-The full tag including the `LT-` prefix remains in Excel. The drawing bubble displays the instrument code and sequence number, matching the supplied P&ID symbol reference.
+The full tag including the `LT-` prefix remains in Excel. The drawing bubble displays only the instrument code and sequence number, matching the latest supplied reference image.
 
 ## Files
 
@@ -31,10 +32,10 @@ The LISP creates the actual `.xlsx` workbook automatically on first use. The CSV
 
 ## Current development status
 
-**v0.2.0 – circular instrument bubble redesign; awaiting in-AutoCAD test.** The earlier version successfully created the Excel workbook, wrote the headers, and recorded a first test asset row. The new bubble block has not yet been tested in the user's AutoCAD installation. Test only on a copy of a drawing first.
+**v0.2.1 – plain circular bubble redesign; awaiting in-AutoCAD visual test.** Earlier testing successfully created the Excel workbook, wrote the headers, and recorded a first test asset row. The v0.2.1 block geometry has not yet been tested in the user's AutoCAD installation. Test only on a copy of a drawing first.
 
 The operator chooses an asset code, supplies an optional description/location, and picks the bubble insertion point. The utility does not automatically detect P&ID symbols.
 
 ## Iteration process
 
-Please report the exact AutoCAD command-line output, AutoCAD version, what action was taken, and whether a bubble/block or register entry was created. The LISP and test log will be updated from those results.
+Please report the exact AutoCAD command-line output, AutoCAD version, what action was taken, and whether the bubble or register row was created. The LISP and test log will be updated from those results.
