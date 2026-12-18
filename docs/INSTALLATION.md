@@ -230,3 +230,8 @@ This is intended to prevent the Excel warning about a workbook with the same nam
 6. Run `TAG` again and verify that the next number is used.
 
 If the register is open in a separate Excel process that AutoCAD cannot attach to, the routine should now report a connection error rather than create/save another workbook with the same name. For the test, use a single Excel process.
+
+
+## AutoLISP filename compatibility (v0.5.2)
+
+The workbook lookup no longer depends on `VL-FILENAME-NONDIRECTORY`. A local `LT:filename-only` helper extracts the last filename portion using path separators, improving compatibility with AutoCAD installations where that Visual LISP function is unavailable.
