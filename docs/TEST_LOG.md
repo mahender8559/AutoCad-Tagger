@@ -12,3 +12,5 @@ Only mark a test as PASS after it has been run in Windows AutoCAD with Microsoft
 | Pending | Not provided | v0.4.0 TAGRESCALE | Only selected bubble(s) resized by relative multiplier | Not run | NOT RUN | Uses AutoCAD SCALE command |
 | Pending | Not provided | v0.5.0 open workbook test | Existing open workbook receives new row and stays open | Not run | NOT RUN | Must attach to same Excel instance |
 | Pending | Not provided | v0.5.0 workbook not open test | Register opens/creates, receives row, and stays open | Not run | NOT RUN | No Excel Quit/Workbook Close |
+| Pending | Not provided | v0.5.1 exact-path workbook already open | Reuses workbook; appends row; no SaveAs prompt; workbook stays open | Not run | NOT RUN | FullName then Path + Name matching |
+| Pending | Not provided | v0.5.1 same-name conflict | Stops with clear error; does not show Excel SaveAs conflict | Not run | NOT RUN | Existing workbook must not be overwritten |
