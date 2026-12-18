@@ -2,7 +2,7 @@
 
 AutoLISP utility for assigning unique asset tags in AutoCAD and maintaining a **separate Excel register for each DWG**.
 
-## Current configuration (v0.5.3)
+## Current configuration (v0.5.5)
 
 - AutoCAD command: `TAG`
 - Register tag format: `LT-<ASSET_CODE>-<NNN>` (example: `LT-TT-001`)
