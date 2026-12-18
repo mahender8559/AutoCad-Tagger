@@ -344,3 +344,61 @@ Only explicitly selected fields are updated. Every unselected cell remains uncha
 5. Verify the row count has not increased and the original tag number has not changed.
 6. Run `TAGEDIT` again; select `Manufacturer` and enter a value. Verify DN Size remains `DN100` and Manufacturer is added in column F.
 7. Select a different bubble and verify only its corresponding row is changed.
+
+
+## Reuse existing unique field values (v0.8.0)
+
+The `TAG` and `TAGEDIT` field selector now reads distinct values from the current drawing's Excel register. This avoids repeatedly typing common descriptions, locations, manufacturers, models, DN sizes, PN ratings and commissioning dates.
+
+### How the picker works
+
+1. Run `TAG` or `TAGEDIT`.
+2. Open/reuse the drawing's Excel register (the command does this before showing the field selector).
+3. Choose a field, such as `DNSize`.
+4. AutoCAD prints the unique values already stored in that Excel column, numbered in first-seen order.
+5. Enter the number beside a value to reuse it.
+6. Enter `N` to type a new value.
+7. Press Enter at the value prompt to skip the field and return to the field selector.
+8. Choose another field or press Enter / choose `Done` to finish field selection.
+
+Example:
+
+```
+Select field [Description/Location/Manufacturer/Model/DNSize/PNRating/Commissioning/Done] <Done>: DNSize
+
+Existing DN size values in this register:
+  1) DN50
+  2) DN65
+  3) DN100
+  4) DN125
+
+Enter list number to reuse, N for a new value, or Enter to skip: 3
+```
+
+The selected value is recorded as `DN100` without retyping it.
+
+### Value source and behaviour
+
+- Description reads Excel column D.
+- Location reads column E.
+- Manufacturer reads column F.
+- Model reads column G.
+- DN Size reads column H.
+- PN Rating reads column I.
+- Commissioning Date reads column J.
+- Blank cells are ignored.
+- Duplicate text is removed case-insensitively; the first spelling/capitalisation is shown.
+- The list is read from the current drawing's register, not from other project drawings.
+- The Excel displayed cell text is used, so formatted dates are presented as they appear in Excel.
+- New values are automatically available the next time the picker is used after the register has been saved.
+- If no previous value exists for a field, choose `N` and type the first value.
+- If a field is selected in `TAGEDIT` but Enter is pressed at the value prompt, that field is skipped and its existing Excel value is left unchanged.
+
+### Tests for v0.8.0
+
+1. Create a tag with Description = `Isolation valve`, Location = `Primary LTHW`, DN Size = `DN100`, PN Rating = `PN16`.
+2. Run `TAG` again. Choose each of those fields and confirm the values appear as numbered choices.
+3. Select the appropriate list number and complete the new tag. Confirm the same values are written to the new Excel row.
+4. Choose `N` for Manufacturer and enter a new manufacturer. Run `TAG` again and confirm the new manufacturer appears in the list.
+5. Run `TAGEDIT` on an existing asset, choose `DNSize`, and select a listed size. Confirm only the selected asset's DN Size cell changes.
+6. At a value prompt, press Enter and confirm that field is not cleared or overwritten.
