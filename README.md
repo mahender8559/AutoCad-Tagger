@@ -1,32 +1,37 @@
 # AutoCAD Tagger
 
-A small AutoLISP utility for assigning unique asset tags in AutoCAD and keeping a per-drawing Excel register.
+AutoLISP utility for assigning unique asset tags in AutoCAD and maintaining a **separate Excel register for each DWG**.
 
-## Current target
+## Current configuration
 
-- Command: `TAG`
-- Tag format: `LT-<ASSET_CODE>-<NNN>` (example: `LT-TT-001`)
-- Insertion: attributed AutoCAD block
-- Register: one Excel workbook beside each DWG, named `<DWGNAME>_AssetRegister.xlsx`
-- Numbering: next number is based on the highest number found in the register and the current drawing.
-
-## Requirements
-
-- Windows desktop AutoCAD with Visual LISP / ActiveX support.
-- Microsoft Excel desktop installed.
-- Save the DWG before running `TAG`.
+- AutoCAD command: `TAG`
+- Format: `LT-<ASSET_CODE>-<NNN>` (example: `LT-TT-001`)
+- Drawing annotation: attributed block named `LT_ASSET_TAG`
+- Layer: `ASSET-TAGS`
+- Workbook: `<DWGNAME>_AssetRegister.xlsx` beside the DWG
+- Sequence: independent by asset code; next number is based on the highest matching number found in the workbook or current drawing.
 
 ## Files
 
-- `src/AssetTagger.lsp` — AutoLISP implementation.
-- `templates/AssetRegister_Template.xlsx` — workbook template.
-- `docs/INSTALLATION.md` — installation and test instructions.
-- `docs/TEST_LOG.md` — record test results and regressions.
+- [AutoLISP source](src/AssetTagger.lsp)
+- [Installation and test instructions](docs/INSTALLATION.md)
+- [Test log](docs/TEST_LOG.md)
+- [Asset register CSV headers](templates/AssetRegister_Headers.csv)
 
-## Safety note
+The LISP creates the actual `.xlsx` workbook automatically on first use. The CSV file is only a header reference/template.
 
-Test on a copy of a drawing first. This utility does not identify engineering symbols automatically; the operator selects the insertion point and supplies the asset code, description, and location. It is intended for one user editing a drawing/register at a time.
+## Requirements
 
-## Development
+- Windows AutoCAD with Visual LISP / ActiveX support.
+- Microsoft Excel desktop installed.
+- A saved DWG in a writable folder.
 
-Use the issue tracker or report the exact AutoCAD command-line output, AutoCAD version, and a minimal reproduction drawing when a test fails.
+## Current development status
+
+**Initial implementation – awaiting in-AutoCAD testing.** The code has not been executed in the user's AutoCAD installation. Test only on a copy of a drawing first.
+
+The operator chooses an asset code, supplies an optional description/location, and picks the insertion point. The utility does not automatically detect P&ID symbols. See the installation guide for known limitations and the exact test sequence.
+
+## Iteration process
+
+Please report the exact AutoCAD command-line output, AutoCAD version, what action was taken, and whether a block or register entry was created. The LISP and test log will be updated from those results.
