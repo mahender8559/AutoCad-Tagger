@@ -1076,13 +1076,11 @@
   (setq olderr *error*)
   (defun *error* (msg)
     ;; Keep Excel and its workbook open for inspection, even after an AutoCAD-side error.
-    ;; Do not close the workbook or quit Excel from the error handler.
     (if oldlayer (setvar "CLAYER" oldlayer))
     (if (numberp oldattreq) (setvar "ATTREQ" oldattreq))
     (if (numberp oldattdia) (setvar "ATTDIA" oldattdia))
     (if olderr (setq *error* olderr))
-    (if (and msg
-             (not (wcmatch (strcase msg) "*CANCEL*,*QUIT*")))
+    (if (and msg (not (wcmatch (strcase msg) "*CANCEL*,*QUIT*")))
       (princ (strcat "\nAsset Tagger error: " msg))
     )
     (princ)
@@ -1095,41 +1093,34 @@
       (if (= code "")
         (princ "\nNo asset code entered.")
         (progn
-          ;; Let the operator choose which asset register details to enter.
-          (setq details (LT:collect-details)
-                desc (nth 0 details)
-                loc (nth 1 details)
-                manufacturer (nth 2 details)
-                model (nth 3 details)
-                dn (nth 4 details)
-                pn (nth 5 details)
-                commissioning (nth 6 details))
-          ;; Use the drawing-persistent default set by TAGSCALE.
-          (setq bubblescale (LT:get-default-scale))
-          (setq path (LT:register-path))
+          (setq bubblescale (LT:get-default-scale)
+                path (LT:register-path))
+          ;; Open/reuse the register before collecting details so its unique values can be listed.
           (setq result (vl-catch-all-apply 'LT:excel-open (list path)))
           (cond
             ((vl-catch-all-error-p result)
-              (princ
-                (strcat
-                  "\nExcel register connection error: "
-                  (vl-catch-all-error-message result))))
+              (princ (strcat "\nExcel register connection error: " (vl-catch-all-error-message result))))
             ((null result)
-              (princ
-                (strcat
-                  "\nExcel register connection error: "
-                  (if *LT_LAST_ERROR* *LT_LAST_ERROR* "Unknown Excel connection failure."))))
+              (princ (strcat "\nExcel register connection error: " (if *LT_LAST_ERROR* *LT_LAST_ERROR* "Unknown Excel connection failure."))))
             (T
-              (progn
               (setq xldata result
                     app (car result)
                     wb (cadr result)
                     ws (caddr result))
+              ;; The field selector now reads unique choices from columns D:J in this register.
+              (setq details (LT:collect-details ws)
+                    desc (nth 0 details)
+                    loc (nth 1 details)
+                    manufacturer (nth 2 details)
+                    model (nth 3 details)
+                    dn (nth 4 details)
+                    pn (nth 5 details)
+                    commissioning (nth 6 details))
               (setq vals (LT:excel-max-and-next-row ws code)
                     excelmax (car vals)
                     nextrow (cadr vals))
-              (setq dwgmax (LT:max-in-drawing code))
-              (setq nextnum (1+ (max excelmax dwgmax)))
+              (setq dwgmax (LT:max-in-drawing code)
+                    nextnum (1+ (max excelmax dwgmax)))
               (setq tag (LT:make-tag code nextnum)
                     numtxt (LT:format-number nextnum))
               (LT:ensure-layer)
@@ -1140,11 +1131,9 @@
                   (setq oldlayer (getvar "CLAYER")
                         oldattreq (getvar "ATTREQ")
                         oldattdia (getvar "ATTDIA"))
-                  ;; Force command-line attribute entry for both visible bubble attributes.
                   (setvar "ATTREQ" 1)
                   (setvar "ATTDIA" 0)
                   (setvar "CLAYER" *LT_LAYER*)
-                  ;; Apply the same X/Y scale so circle and both attributes grow proportionally.
                   (command "_.-INSERT" *LT_BLOCK* pt bubblescale bubblescale "0" code numtxt)
                   (setvar "CLAYER" oldlayer)
                   (setvar "ATTREQ" oldattreq)
@@ -1153,11 +1142,7 @@
                   (setq ins (entlast)
                         ed (if ins (entget ins) nil))
                   (if (not (and ed (= (cdr (assoc 0 ed)) "INSERT")))
-                    (progn
-                      (LT:excel-save-keep-open app wb)
-                      (setq app nil wb nil)
-                      (princ "\nBlock insertion was not completed; no Excel row was added.")
-                    )
+                    (princ "\nBlock insertion was not completed; no Excel row was added.")
                     (progn
                       (setq handle (cdr (assoc 5 ed)))
                       (setq ok
@@ -1167,31 +1152,29 @@
                       (if (vl-catch-all-error-p ok)
                         (progn
                           (entdel ins)
-                          (LT:excel-save-keep-open app wb)
-                          (setq app nil wb nil)
-                          (princ "\nExcel write failed; inserted block was rolled back.")
+                          (princ (strcat "\nExcel write failed; inserted block was rolled back: " (vl-catch-all-error-message ok)))
                         )
                         (progn
                           (LT:excel-save-keep-open app wb)
                           (setq app nil wb nil)
                           (princ (strcat "\nCreated and registered: " tag))
                           (princ (strcat "\nRegister: " path))
-                          (if *LT_EXCEL_MODE*
-                            (princ (strcat "\nExcel mode: " *LT_EXCEL_MODE*))
-                          )
+                          (if *LT_EXCEL_MODE* (princ (strcat "\nExcel mode: " *LT_EXCEL_MODE*)))
                         )
                       )
                     )
                   )
                 )
+                (princ "\nInsertion cancelled. No tag was created.")
+              )
+              ;; Leave the existing Excel register open in all cases.
+              (if (and app wb)
                 (progn
                   (LT:excel-save-keep-open app wb)
                   (setq app nil wb nil)
-                  (princ "\nCancelled. No tag was created.")
                 )
               )
             )
-          )
           )
         )
       )
@@ -1200,7 +1183,6 @@
   (if olderr (setq *error* olderr))
   (princ)
 )
-
 (defun c:TAGCHECK (/ ss i en nxt ad val cnt acode anum atag)
   (setq cnt 0)
   (if (setq ss (ssget "_X" '((0 . "INSERT") (66 . 1))))
