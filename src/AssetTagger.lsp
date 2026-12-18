@@ -666,8 +666,8 @@
   (list mx (1+ lastrow))
 )
 
-(defun LT:collect-details (/ choice done desc loc manufacturer model dn pn commissioning)
-  ;; Start with blank values. The user chooses only the fields needed for this asset.
+(defun LT:collect-details (/ choice done desc loc manufacturer model dn pn commissioning selected)
+  ;; Return seven values plus a list of fields explicitly selected by the user.
   (setq desc ""
         loc ""
         manufacturer ""
@@ -675,6 +675,7 @@
         dn ""
         pn ""
         commissioning ""
+        selected nil
         done nil)
   (princ "\nChoose the asset details to enter. Select fields one at a time; press Enter or choose Done when finished.")
   (while (not done)
@@ -688,22 +689,29 @@
       ((or (null choice) (= (strcase choice) "DONE"))
         (setq done T))
       ((= (strcase choice) "DESCRIPTION")
-        (setq desc (getstring T "\nItem description: ")))
+        (setq desc (getstring T "\nItem description: "))
+        (if (not (member "DESCRIPTION" selected)) (setq selected (cons "DESCRIPTION" selected))))
       ((= (strcase choice) "LOCATION")
-        (setq loc (getstring T "\nLocation / PHX skid: ")))
+        (setq loc (getstring T "\nLocation / PHX skid: "))
+        (if (not (member "LOCATION" selected)) (setq selected (cons "LOCATION" selected))))
       ((= (strcase choice) "MANUFACTURER")
-        (setq manufacturer (getstring T "\nManufacturer: ")))
+        (setq manufacturer (getstring T "\nManufacturer: "))
+        (if (not (member "MANUFACTURER" selected)) (setq selected (cons "MANUFACTURER" selected))))
       ((= (strcase choice) "MODEL")
-        (setq model (getstring T "\nModel: ")))
+        (setq model (getstring T "\nModel: "))
+        (if (not (member "MODEL" selected)) (setq selected (cons "MODEL" selected))))
       ((= (strcase choice) "DNSIZE")
-        (setq dn (getstring T "\nDN size (e.g. DN100): ")))
+        (setq dn (getstring T "\nDN size (e.g. DN100): "))
+        (if (not (member "DNSIZE" selected)) (setq selected (cons "DNSIZE" selected))))
       ((= (strcase choice) "PNRATING")
-        (setq pn (getstring T "\nPN rating (e.g. PN16): ")))
+        (setq pn (getstring T "\nPN rating (e.g. PN16): "))
+        (if (not (member "PNRATING" selected)) (setq selected (cons "PNRATING" selected))))
       ((= (strcase choice) "COMMISSIONING")
-        (setq commissioning (getstring T "\nDate of commissioning: ")))
+        (setq commissioning (getstring T "\nDate of commissioning: "))
+        (if (not (member "COMMISSIONING" selected)) (setq selected (cons "COMMISSIONING" selected))))
     )
   )
-  (list desc loc manufacturer model dn pn commissioning)
+  (list desc loc manufacturer model dn pn commissioning selected)
 )
 (defun LT:excel-append (ws row code num tag desc loc manufacturer model dn pn commissioning handle / hcell)
   ;; Asset register fields A:J.
