@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.5.5
+;; LT Asset Tagger - development version 0.6.0
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -666,12 +666,61 @@
   (list mx (1+ lastrow))
 )
 
-(defun LT:excel-append (ws row code num tag desc loc handle / hcell)
+(defun LT:collect-details (/ choice desc loc manufacturer model dn pn commissioning)
+  ;; Start with blank values. The user chooses only the fields needed for this asset.
+  (setq desc ""
+        loc ""
+        manufacturer ""
+        model ""
+        dn ""
+        pn ""
+        commissioning "")
+  (princ "\nChoose the asset details to enter. Select fields one at a time; press Enter when finished.")
+  (while
+    (progn
+      (initget "Description Location Manufacturer Model DNSize PNRating Commissioning Done")
+      (setq choice
+        (getkword
+          "\nSelect field [Description/Location/Manufacturer/Model/DNSize/PNRating/Commissioning/Done] <Done>: "
+        )
+      )
+      choice
+    )
+    (cond
+      ((= (strcase choice) "DESCRIPTION")
+        (setq desc (getstring T "\nItem description: ")))
+      ((= (strcase choice) "LOCATION")
+        (setq loc (getstring T "\nLocation / PHX skid: ")))
+      ((= (strcase choice) "MANUFACTURER")
+        (setq manufacturer (getstring T "\nManufacturer: ")))
+      ((= (strcase choice) "MODEL")
+        (setq model (getstring T "\nModel: ")))
+      ((= (strcase choice) "DNSIZE")
+        (setq dn (getstring T "\nDN size (e.g. DN100): ")))
+      ((= (strcase choice) "PNRATING")
+        (setq pn (getstring T "\nPN rating (e.g. PN16): ")))
+      ((= (strcase choice) "COMMISSIONING")
+        (setq commissioning (getstring T "\nDate of commissioning: ")))
+      ((= (strcase choice) "DONE")
+        (setq choice nil))
+    )
+  )
+  (list desc loc manufacturer model dn pn commissioning)
+)
+
+(defun LT:excel-append (ws row code num tag desc loc manufacturer model dn pn commissioning handle / hcell)
+  ;; Asset register fields A:J.
   (LT:setcell ws row 1 code)
   (LT:setcell ws row 2 num)
   (LT:setcell ws row 3 tag)
   (LT:setcell ws row 4 desc)
   (LT:setcell ws row 5 loc)
+  (LT:setcell ws row 6 manufacturer)
+  (LT:setcell ws row 7 model)
+  (LT:setcell ws row 8 dn)
+  (LT:setcell ws row 9 pn)
+  (LT:setcell ws row 10 commissioning)
+  ;; Audit fields K:M.
   (LT:setcell ws row 11 (getvar "DWGNAME"))
   ;; Handles are hexadecimal strings. Force Excel text format to avoid
   ;; converting long handles into scientific notation or corrupt numbers.
@@ -703,7 +752,8 @@
   (strcat *LT_PREFIX* "-" code "-" (LT:format-number number))
 )
 
-(defun c:TAG (/ *error* olderr code desc loc path xldata app wb ws vals
+(defun c:TAG (/ *error* olderr code desc loc manufacturer model dn pn commissioning
+                details path xldata app wb ws vals
                 excelmax nextrow dwgmax nextnum tag numtxt pt ins ed handle
                 result ok oldlayer oldattreq oldattdia bubblescale)
   (setq olderr *error*)
@@ -728,8 +778,15 @@
       (if (= code "")
         (princ "\nNo asset code entered.")
         (progn
-          (setq desc (getstring T "\nItem description <blank>: "))
-          (setq loc (getstring T "\nLocation / PHX skid <blank>: "))
+          ;; Let the operator choose which asset register details to enter.
+          (setq details (LT:collect-details)
+                desc (nth 0 details)
+                loc (nth 1 details)
+                manufacturer (nth 2 details)
+                model (nth 3 details)
+                dn (nth 4 details)
+                pn (nth 5 details)
+                commissioning (nth 6 details))
           ;; Use the drawing-persistent default set by TAGSCALE.
           (setq bubblescale (LT:get-default-scale))
           (setq path (LT:register-path))
@@ -789,7 +846,7 @@
                       (setq ok
                         (vl-catch-all-apply
                           'LT:excel-append
-                          (list ws nextrow code nextnum tag desc loc handle)))
+                          (list ws nextrow code nextnum tag desc loc manufacturer model dn pn commissioning handle)))
                       (if (vl-catch-all-error-p ok)
                         (progn
                           (entdel ins)
@@ -866,5 +923,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.5.5 loaded. Commands: TAG, TAGSCALE, TAGRESCALE, TAGCHECK.")
+(princ "\nLT Asset Tagger 0.6.0 loaded. Commands: TAG, TAGSCALE, TAGRESCALE, TAGCHECK.")
 (princ)
