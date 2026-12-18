@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.2.0
+;; LT Asset Tagger - development version 0.2.1
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -7,7 +7,7 @@
 (vl-load-com)
 
 (setq *LT_PREFIX* "LT")
-(setq *LT_BLOCK* "LT_ASSET_BUBBLE_V2")
+(setq *LT_BLOCK* "LT_ASSET_BUBBLE_V3")
 (setq *LT_LAYER* "ASSET-TAGS")
 (setq *LT_BUBBLE_RADIUS* 5.0)
 (setq *LT_TEXT_HEIGHT* 2.3)
@@ -125,28 +125,12 @@
         )
         (error "Could not create instrument bubble circle.")
       )
-      ;; Horizontal divider and short right-hand connection stub.
-      (entmake
-        (list '(0 . "LINE")
-              '(100 . "AcDbEntity")
-              '(8 . "0")
-              '(100 . "AcDbLine")
-              (list 10 (- r) 0.0 0.0)
-              (list 11 r 0.0 0.0))
-      )
-      (entmake
-        (list '(0 . "LINE")
-              '(100 . "AcDbEntity")
-              '(8 . "0")
-              '(100 . "AcDbLine")
-              (list 10 r 0.0 0.0)
-              (list 11 ext 0.0 0.0))
-      )
-      ;; Upper half: instrument function (e.g. TT).
+      ;; Plain circular instrument bubble: no divider and no connector.
+      ;; Upper half: instrument function, centred in the upper field (e.g. TT).
       (if (not (LT:make-attdef "ASSETCODE" "Asset code" "TT" 0.0 (* r 0.48)))
         (error "Could not create instrument code attribute.")
       )
-      ;; Lower half: sequential number (e.g. 001).
+      ;; Lower half: sequential number, centred in the lower field (e.g. 001).
       (if (not (LT:make-attdef "ASSETNO" "Asset number" "001" 0.0 (* r -0.48)))
         (error "Could not create instrument number attribute.")
       )
@@ -519,5 +503,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.2.0 loaded. Type TAG to create a circular bubble tag; TAGCHECK to list tags.")
+(princ "\nLT Asset Tagger 0.2.1 loaded. Type TAG to create a plain circular bubble tag; TAGCHECK to list tags.")
 (princ)
