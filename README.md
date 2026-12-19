@@ -2,7 +2,7 @@
 
 AutoLISP utility for assigning unique asset tags in AutoCAD and maintaining a separate Excel register for each DWG.
 
-## Current version: v0.8.3
+## Current version: v0.8.4
 
 ### Commands
 
@@ -25,6 +25,10 @@ AutoLISP utility for assigning unique asset tags in AutoCAD and maintaining a se
 When you choose Description, Location, Manufacturer, Model, DN Size, PN Rating or Commissioning in `TAG` or `TAGEDIT`, AutoCAD displays the distinct values already present in that column of the current drawing's Excel register. Enter the list number to reuse an existing value, enter `N` to type a new value, or press Enter to skip that field. Duplicate values are removed case-insensitively. The full value list is printed in AutoCAD's command line.
 
 The Excel workbook is opened/reused before the field selector appears, so the choices come from the current register. New values remain available in later tagging/editing operations after the workbook is saved.
+
+### Excel attach fallback (v0.8.4)
+
+`vlax-get-object` returns nil when Excel is not running. The connection logic now falls back to `vlax-get-or-create-object` for both a caught error and a nil result, and keeps the returned Application VLA-object directly rather than passing it through the variant-unwrapper.
 
 ### AutoLISP COM-object type compatibility (v0.8.3)
 
@@ -62,7 +66,7 @@ Use `TAGEDIT`, select an existing bubble, then choose the fields to change. The 
 
 ## Development status
 
-**v0.8.3 – replaced unsupported VLAX-OBJECTP with the AutoLISP TYPE-based VLA-object check; awaiting test in AutoCAD.** Earlier versions of the tag insertion, circular bubble, numbering, scale controls, Excel register update, optional metadata selection and TAGEDIT workflow have been tested by the user. The new unique-value picker integration still needs testing in the user's AutoCAD installation.
+**v0.8.4 – fixed Excel not-running case by treating a nil `vlax-get-object` result as a reason to create/attach; awaiting test in AutoCAD.** Earlier versions of the tag insertion, circular bubble, numbering, scale controls, Excel register update, optional metadata selection and TAGEDIT workflow have been tested by the user. The new unique-value picker integration still needs testing in the user's AutoCAD installation.
 
 ## Iteration
 
