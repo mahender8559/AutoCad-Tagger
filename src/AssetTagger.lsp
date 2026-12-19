@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.8.5
+;; LT Asset Tagger - development version 0.8.6
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -891,20 +891,14 @@
   (reverse values)
 )
 
-(defun LT:choose-detail-value (ws col fieldlabel / values i choice idx value result done)
-  ;; Display distinct values already used in this Excel column and let the
-  ;; operator reuse one, type a new one, or skip this field.
-  (setq values (LT:excel-unique-values ws col)
-        i 1
-        result nil
-        done nil)
+(defun LT:choose-detail-value-commandline (values fieldlabel / i choice idx value result done)
+  ;; Fallback for AutoCAD installations where a DCL dialog cannot be loaded.
+  (setq i 1 result nil done nil)
   (princ (strcat "\nExisting " fieldlabel " values in this register:"))
   (if values
-    (progn
-      (foreach value values
-        (princ (strcat "\n  " (itoa i) ") " value))
-        (setq i (1+ i))
-      )
+    (foreach value values
+      (princ (strcat "\n  " (itoa i) ") " value))
+      (setq i (1+ i))
     )
     (princ "\n  (No previous values)")
   )
@@ -918,33 +912,168 @@
       ((= choice "")
         (setq done T))
       ((member (strcase choice) '("N" "NEW"))
-        (setq value (getstring T (strcat "\nEnter " fieldlabel ": ")))
-        (setq result (list T value)
+        (setq value (getstring T (strcat "\nEnter " fieldlabel ": "))
+              result (list T value)
               done T))
-      ((and (= choice (itoa (atoi choice)))
-            (> (atoi choice) 0))
+      ((and (= choice (itoa (atoi choice))) (> (atoi choice) 0))
         (setq idx (atoi choice))
         (if (and values (<= idx (length values)))
-          (progn
-            (setq value (nth (1- idx) values)
-                  result (list T value)
-                  done T)
-          )
-          (princ "\nInvalid list number. Choose a displayed number, N, or Enter.")
+          (setq value (nth (1- idx) values)
+                result (list T value)
+                done T)
+          (princ "\nInvalid list number.")
         )
       )
       ((= choice (itoa (atoi choice)))
-        (princ "\nInvalid list number. Choose a displayed number or enter a new value.")
+        (princ "\nInvalid list number.")
       )
       (T
-        ;; Convenience: accept free text directly as a new value as well as N + value.
-        (setq value choice
-              result (list T value)
-              done T)
-      )
+        (setq result (list T choice)
+              done T))
     )
   )
   result
+)
+
+(defun LT:choose-detail-value-dialog (values fieldlabel / dclfile fp dcl-id lines line dialog-ok dialog-result result)
+  ;; Present values in a visible DCL list box instead of command-line history.
+  (setq *LT_PICKER_VALUES* values
+        *LT_PICKER_INDEX* nil
+        *LT_PICKER_RESULT* nil
+        *LT_PICKER_DIALOG_ERROR* nil
+        dclfile nil
+        fp nil
+        dcl-id nil
+        dialog-ok nil
+        result nil)
+
+  (setq dclfile
+    (vl-catch-all-apply 'vl-filename-mktemp (list "LTAssetPicker" nil ".dcl")))
+  (if (vl-catch-all-error-p dclfile)
+    (setq *LT_PICKER_DIALOG_ERROR*
+      (strcat "Could not create temporary DCL file: "
+              (vl-catch-all-error-message dclfile)))
+  )
+
+  (if (not *LT_PICKER_DIALOG_ERROR*)
+    (progn
+      (setq fp (open dclfile "w"))
+      (if (not fp)
+        (setq *LT_PICKER_DIALOG_ERROR* "Could not write the temporary DCL dialog file.")
+        (progn
+          (setq lines
+            '(
+              "lt_asset_value_picker : dialog {"
+              "  label = \"Asset detail value picker\";"
+              "  : column {"
+              "    : text { key = \"field_name\"; label = \"Choose a value\"; }"
+              "    : text { key = \"hint\"; label = \"Select a value from the list, or enter a new value below.\"; }"
+              "    : list_box { key = \"choices\"; width = 64; height = 14; fixed_width = true; fixed_height = true; allow_accept = true; }"
+              "    : edit_box { key = \"newval\"; label = \"New value:\"; edit_width = 58; }"
+              "    spacer;"
+              "    : row {"
+              "      : button { key = \"use\"; label = \"Use selected\"; width = 18; is_default = true; }"
+              "      : button { key = \"new\"; label = \"Use new text\"; width = 18; }"
+              "      : button { key = \"skip\"; label = \"Skip field\"; width = 14; is_cancel = true; }"
+              "    }"
+              "  }"
+              "}"
+            )
+          )
+          (foreach line lines (write-line line fp))
+          (close fp)
+          (setq fp nil)
+        )
+      )
+    )
+  )
+
+  (if (not *LT_PICKER_DIALOG_ERROR*)
+    (progn
+      (setq dcl-id (load_dialog dclfile))
+      (if (or (not (numberp dcl-id)) (< dcl-id 0))
+        (setq *LT_PICKER_DIALOG_ERROR* "AutoCAD could not load the temporary DCL dialog.")
+        (progn
+          (setq dialog-ok (new_dialog "lt_asset_value_picker" dcl-id))
+          (if (not dialog-ok)
+            (setq *LT_PICKER_DIALOG_ERROR* "AutoCAD could not initialise the asset value dialog.")
+            (progn
+              (set_tile "field_name"
+                (strcat "Field: " fieldlabel " — select an existing value or enter a new one."))
+              (if values
+                (set_tile "hint"
+                  "Tip: double-click a value, or select it and click Use selected.")
+                (set_tile "hint"
+                  "No existing values yet. Enter a new value below, or Skip field.")
+              )
+
+              (start_list "choices" 3)
+              (foreach value values (add_list value))
+              (end_list)
+
+              (if values
+                (progn
+                  (setq *LT_PICKER_INDEX* 0)
+                  (set_tile "choices" "0")
+                )
+                (mode_tile "use" 1)
+              )
+
+              (action_tile "choices"
+                "(setq *LT_PICKER_INDEX* (atoi $value))")
+              (action_tile "use"
+                "(if (and (numberp *LT_PICKER_INDEX*) (>= *LT_PICKER_INDEX* 0) (< *LT_PICKER_INDEX* (length *LT_PICKER_VALUES*))) (progn (setq *LT_PICKER_RESULT* (list T (nth *LT_PICKER_INDEX* *LT_PICKER_VALUES*))) (done_dialog 1)))")
+              (action_tile "new"
+                "(setq *LT_PICKER_RESULT* (list T (get_tile \"newval\"))) (done_dialog 2)")
+              (action_tile "skip"
+                "(setq *LT_PICKER_RESULT* nil) (done_dialog 0)")
+
+              (setq dialog-result (start_dialog))
+              (if (member dialog-result '(1 2))
+                (setq result *LT_PICKER_RESULT*)
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+
+  (if (and (numberp dcl-id) (>= dcl-id 0))
+    (unload_dialog dcl-id)
+  )
+  (if fp (close fp))
+  (if (and dclfile (findfile dclfile))
+    (vl-catch-all-apply 'vl-file-delete (list dclfile))
+  )
+  result
+)
+
+(defun LT:choose-detail-value (ws col fieldlabel / values result)
+  ;; Read the current Excel column and show a visible selection dialog.
+  (setq values (LT:excel-unique-values ws col))
+  (setq result
+    (vl-catch-all-apply
+      'LT:choose-detail-value-dialog
+      (list values fieldlabel)
+    )
+  )
+  (if (or (vl-catch-all-error-p result) *LT_PICKER_DIALOG_ERROR*)
+    (progn
+      (princ
+        (strcat
+          "\nValue picker dialog unavailable"
+          (if *LT_PICKER_DIALOG_ERROR*
+            (strcat ": " *LT_PICKER_DIALOG_ERROR*)
+            (strcat ": " (vl-catch-all-error-message result))
+          )
+          ". Using command-line picker."
+        )
+      )
+      (LT:choose-detail-value-commandline values fieldlabel)
+    )
+    result
+  )
 )
 
 (defun LT:collect-details (ws / choice done desc loc manufacturer model dn pn commissioning selected picked)
@@ -1407,5 +1536,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.8.5 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
+(princ "\nLT Asset Tagger 0.8.6 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
 (princ)
