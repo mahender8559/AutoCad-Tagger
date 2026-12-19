@@ -2,7 +2,7 @@
 
 AutoLISP utility for assigning unique asset tags in AutoCAD and maintaining a separate Excel register for each DWG.
 
-## Current version: v0.9.0
+## Current version: v0.9.1
 
 ### Commands
 
@@ -26,9 +26,9 @@ When you choose Description, Location, Manufacturer, Model, DN Size, PN Rating o
 
 The Excel workbook is opened/reused before the field selector appears, so the choices come from the current register. New values remain available in later tagging/editing operations after the workbook is saved.
 
-### Single-screen asset details form (v0.9.0)
+### Single-screen asset details form (v0.9.1)
 
-The `TAG` and `TAGEDIT` commands now use one form for all seven metadata fields: Description, Location / PHX Skid, Manufacturer, Model, DN Size, PN Rating and Commissioning. Each row has an existing-value dropdown and an editable text field. Typing into a value field or choosing an existing value marks that field for application. In `TAGEDIT`, current values are prefilled and only fields marked **Apply** are changed. The **Cancel** button cancels the new tag/edit operation. If the combined form cannot be loaded, the previous field-by-field command-line flow remains available.
+The `TAG` and `TAGEDIT` commands now use one form for all seven metadata fields: Description, Location / PHX Skid, Manufacturer, Model, DN Size, PN Rating and Commissioning. Each row has an existing-value dropdown and an editable text field. Typing into a value field or choosing an existing value marks that field for application. In `TAGEDIT`, current values are prefilled and only fields marked **Apply** are changed. The **Cancel** button cancels the new tag/edit operation. If the combined form cannot be loaded, the command stops with a clear error instead of starting the previous command-line selector behind a modal dialog.
 
 ### Visible value picker dialog (v0.8.7)
 
