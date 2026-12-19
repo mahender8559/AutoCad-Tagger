@@ -346,7 +346,7 @@ Only explicitly selected fields are updated. Every unselected cell remains uncha
 7. Select a different bubble and verify only its corresponding row is changed.
 
 
-## Single-screen asset details form (v0.9.0)
+## Single-screen asset details form (v0.9.1)
 
 The `TAG` and `TAGEDIT` commands now show one form for all seven metadata fields instead of opening a separate picker for each field.
 
@@ -374,9 +374,9 @@ Click **Cancel** to abort without inserting or registering a tag.
 4. You can also check **Apply** manually to write the displayed value, including an intentionally blank value.
 5. Click **Apply details**. Only checked fields are written to Excel; all other columns remain unchanged.
 
-If the combined DCL form cannot be created or loaded, the routine falls back to the previous field-by-field command-line picker.
+If the combined DCL form cannot be created or loaded, the routine stops and reports the form error. It does not launch the old command-line selector behind the dialog.
 
-### v0.9.0 test sequence
+### v0.9.1 test sequence
 
 1. Run `TAG`, enter `IV`, and confirm one form displays all seven fields.
 2. Choose an existing Location and DN Size from their dropdowns; confirm the text boxes fill and **Apply** is checked.
