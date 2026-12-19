@@ -530,6 +530,21 @@
     (setq openerror "Excel.Application did not return a valid COM object.")
   )
 
+  ;; Preserve the prior behaviour of showing the desktop Excel instance.
+  (if (not openerror)
+    (progn
+      (setq *LT_EXCEL_STAGE* "making the Excel application visible")
+      (setq result
+        (vl-catch-all-apply
+          'vlax-put-property (list app 'Visible :vlax-true)))
+      (if (vl-catch-all-error-p result)
+        (setq openerror
+          (strcat "Cannot make Excel visible: "
+                  (vl-catch-all-error-message result)))
+      )
+    )
+  )
+
   ;; Get the Workbooks collection separately so a nil object is diagnosed here.
   (if (not openerror)
     (progn
