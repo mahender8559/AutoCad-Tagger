@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.9.4
+;; LT Asset Tagger - development version 0.9.5
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -1185,35 +1185,6 @@
   values
 )
 
-(defun LT:form-mark (field / item key)
-  ;; Mark a field as selected when the operator types into its edit box.
-  (setq item (assoc field *LT_FORM_FIELDS*))
-  (if item
-    (set_tile (strcat "use_" (cadr item)) "1")
-  )
-  (princ)
-)
-
-(defun LT:form-pick (field index / item key values idx value)
-  ;; Selecting an existing dropdown item copies it into that field's edit box.
-  (setq item (assoc field *LT_FORM_FIELDS*)
-        idx (atoi index))
-  (if (and item (> idx 0))
-    (progn
-      (setq key (cadr item)
-            values (cdr (assoc field *LT_FORM_VALUES*))
-            value (nth (1- idx) values))
-      (if value
-        (progn
-          (set_tile (strcat "val_" key) value)
-          (set_tile (strcat "use_" key) "1")
-        )
-      )
-    )
-  )
-  (princ)
-)
-
 (defun LT:form-accept (/ values selected item key fieldname textval)
   ;; Collect all seven inputs plus exactly the fields the user marked Apply.
   (setq values nil selected nil)
@@ -1331,10 +1302,7 @@
               '(
                 "    }"
                 "    spacer;"
-                "    : row {"
-                "      : button { key = \"accept\"; label = \"Apply details\"; width = 20; is_default = true; }"
-                "      : button { key = \"cancel\"; label = \"Cancel\"; width = 14; is_cancel = true; action = \"(done_dialog 0)\"; }"
-                "    }"
+                "    ok_cancel;"
                 "  }"
                 "}"
               )
@@ -1360,15 +1328,10 @@
           (if (not (new_dialog "lt_asset_details_form" dcl-id))
             (setq *LT_PICKER_DIALOG_ERROR* "AutoCAD could not initialise the asset details dialog.")
             (progn
-              ;; Bind Cancel first, before setting up any dropdown or edit tile.
-              ;; The DCL is_cancel/action attributes provide a second native path.
+              ;; The Autodesk ok_cancel cluster supplies the standard accept/cancel
+              ;; buttons and their native default actions. No duplicate Cancel callback.
               (setq *LT_FORM_DIALOG_ACTIVE* T
-                    *LT_FORM_STAGE* "registering the Cancel action")
-              (setq action-result (action_tile "cancel" "(done_dialog 0)"))
-              (if (not action-result)
-                (setq *LT_PICKER_DIALOG_ERROR* "Could not register the Cancel button action.")
-              )
-              (setq *LT_FORM_STAGE* "initialising dropdowns and edit fields"
+                    *LT_FORM_STAGE* "initialising dropdowns and edit fields"
                     index 0)
               (foreach item *LT_FORM_FIELDS*
                 (setq fieldname (car item)
@@ -1432,11 +1395,10 @@
                 (progn
                   (setq *LT_FORM_STAGE* "registering Apply and Cancel buttons")
                   (setq action-result
-                    (action_tile "accept" "(LT:form-accept) (done_dialog 1)"))
+                    (action_tile "accept" "(progn (LT:form-accept) (done_dialog 1))"))
                   (if (not action-result)
                     (setq *LT_PICKER_DIALOG_ERROR* "Could not attach Apply details button callback.")
                   )
-                  ;; Cancel was registered immediately after new_dialog.
                 )
               )
 
@@ -1908,5 +1870,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.9.4 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
+(princ "\nLT Asset Tagger 0.9.5 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
 (princ)
