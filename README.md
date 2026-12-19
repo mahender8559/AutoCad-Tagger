@@ -1,99 +1,52 @@
-# AutoCAD Tagger
+# AutoCAD Asset Tagger
 
-AutoLISP utility for assigning unique asset tags in AutoCAD and maintaining a separate Excel register for each DWG.
+AutoLISP tools for creating P&ID asset bubbles and storing asset metadata directly in the DWG.
 
-## Current version: v0.9.5
+## Current development version: v2.0.1
 
-### Commands
+**v2.0.1 is the new DWG-first branch.** The DWG is the source of truth. Asset properties are stored as block attributes on each bubble, edited with AutoCAD's native Properties palette, and exported to Excel through AutoCAD Data Extraction. Excel is not needed during normal tagging or editing.
 
-- `TAG` — create a new circular asset bubble and append its row to the drawing's Excel register.
-- `TAGEDIT` — select an existing bubble and update only the chosen metadata fields in its existing Excel row.
-- `TAGSCALE` — set the default bubble scale stored in the current DWG.
-- `TAGRESCALE` — resize selected existing bubbles relative to their current size.
-- `TAGCHECK` — list asset bubbles found in the drawing.
+### v2.0.1 commands
 
-### Tag and drawing format
+- `TAG` — create a circular asset bubble. Prompts only for the asset code and insertion point; the next number is calculated from the drawing.
+- `TAGEDIT` — displays the native Properties-palette editing instructions; AutoCAD's `EATTEDIT` is also available.
+- `TAGUPGRADE` — convert selected legacy V3 bubbles to V4 while preserving their visible asset code and number.
+- `TAGSCALE` — set the default bubble scale stored in the DWG.
+- `TAGRESCALE` — resize selected V3 or V4 bubbles relative to their current size.
+- `TAGCHECK` — report legacy bubbles, duplicate tags and missing descriptive fields.
+- `TAGEXPORTSETUP` — associate a saved AutoCAD Data Extraction template with the current DWG.
+- `TAGEXPORT` — run the saved Data Extraction template and export an XLSX asset register.
 
-- Register tag format: `LT-<ASSET_CODE>-<NNN>`, e.g. `LT-TT-001`.
-- Drawing bubble: plain circle, asset code in the upper half and zero-padded number in the lower half.
-- Block: `LT_ASSET_BUBBLE_V3`; layer: `ASSET-TAGS`.
-- Workbook: `<DWGNAME>_AssetRegister.xlsx` beside the DWG.
-- Numbering is independent by asset code and checks both the Excel register and current drawing.
+### v2.0.1 block and data structure
 
-### Single-screen asset details form (v0.9.0+)
+- Block: `LT_ASSET_BUBBLE_V4`; layer: `ASSET-TAGS`.
+- Visible attributes: `ASSETCODE` and `ASSETNO`.
+- Invisible, editable attributes: `DESCRIPTION`, `LOCATION`, `MANUFACTURER`, `MODEL`, `DNSIZE`, `PNRATING`, and `COMMISSIONING`.
+- The seven descriptive attributes are block-reference values. Different bubble instances can hold different data.
+- The data is stored in the DWG and is retained when the drawing is saved and reopened.
+- Excel is used only as an export target through AutoCAD's Data Extraction command.
 
-`TAG` and `TAGEDIT` use one form for Description, Location / PHX Skid, Manufacturer, Model, DN Size, PN Rating and Commissioning. Each field has an existing-value dropdown and an editable text box. In `TAGEDIT`, current values are prefilled and only fields marked **Apply** are written to Excel. New values are read from the current drawing's workbook and become available to later operations after saving.
+### Excel export
 
-### Autodesk DCL pattern alignment (v0.9.5)
+Create a reusable Data Extraction DXE/DXEX template once with the current drawing and select the V4 block attributes. Configure the template to output to an external file. Then use `TAGEXPORTSETUP` to save its path in the DWG and `TAGEXPORT` to generate an XLSX file. See [v2.0.1 installation and export instructions](docs/V2.0.1_INSTALLATION.md).
 
-The combined form now uses Autodesk's predefined `ok_cancel;` exit-button assembly. The standard Cancel action is no longer duplicated in both the DCL button definition and an `action_tile` callback. The Apply callback is a single `progn` expression that collects tile values before calling `done_dialog 1`. The documented `load_dialog` → checked `new_dialog` → tile/list initialisation and callback registration → `start_dialog` → `unload_dialog` sequence is retained.
+### Legacy V3 migration note
 
-### Nil existing-values guard (v0.9.4)
+The v0.9.5 block (`LT_ASSET_BUBBLE_V3`) contains only `ASSETCODE` and `ASSETNO` in the DWG; descriptive fields were stored in its Excel register. `TAGUPGRADE` transfers the two identity values to a V4 block, but the seven descriptive values start blank. The old Excel register is not modified; keep it as a reference and copy the descriptive values into the new Properties fields. The upgrade command skips non-world-plane or non-uniformly scaled legacy blocks.
 
-The new-asset form is called with `existing=nil`. The form initialisation now checks that the existing-values list is present before calling `nth` to prefill a field. This fixes the reported `bad argument type: consp nil` during dropdown/edit-field initialisation. `TAG` and `TAGEDIT` also distinguish a form initialisation error from an intentional user cancellation in their command-line messages.
+## v0.9.5 legacy version
 
-### Cancel button priority (v0.9.3)
+The previous Excel-connected workflow is retained in [src/AssetTagger.lsp](src/AssetTagger.lsp). It uses the original V3 block, DCL form and live Excel register. Do not use v0.9.5 and v2.0.1 together as the active workflow in the same drawing session.
 
-The single asset form now assigns the Cancel button's action immediately after `new_dialog`, before populating dropdowns or configuring edit fields. The DCL button also retains its native `is_cancel = true` behaviour and a direct `done_dialog 0` action, so cancellation does not depend on the later Apply/dropdown callbacks.
+## Files
 
-### DCL form responsiveness and recovery (v0.9.2)
-
-The combined form now uses inline tile action expressions for dropdowns and edit fields, checks that each action was registered, and tracks the DCL setup stage. If any error occurs after `new_dialog` opens the modal window but before `start_dialog` begins processing input, the routine calls `term_dialog` and unloads the temporary DCL file. This prevents a half-initialised modal window from trapping AutoCAD and reports the exact setup stage that failed.
-
-### Single-screen asset details form (v0.9.1)
-
-The `TAG` and `TAGEDIT` commands now use one form for all seven metadata fields: Description, Location / PHX Skid, Manufacturer, Model, DN Size, PN Rating and Commissioning. Each row has an existing-value dropdown and an editable text field. Typing into a value field or choosing an existing value marks that field for application. In `TAGEDIT`, current values are prefilled and only fields marked **Apply** are changed. The **Cancel** button cancels the new tag/edit operation. If the combined form cannot be loaded, the command stops with a clear error instead of starting the previous command-line selector behind a modal dialog.
-
-### Visible value picker dialog (v0.8.7)
-
-Choosing a metadata field opens a DCL dialog with a visible, scrollable list of existing unique values. Select a value and click **Use selected**, double-click a list item, enter a new value in the text box and click **Use new text**, or click **Skip field**. The list-box double-click callback uses Autodesk's documented DCL reason code 4; the default action is assigned to the Use selected button. If DCL is unavailable, the routine falls back to the command-line picker.
-
-### Excel register row scan and picker input (v0.8.5)
-
-The last-data-row lookup now scans the worksheet's `UsedRange` rows in column A instead of calling `Range.End(xlUp)`, which produced an ActiveX Type mismatch in the user's Excel setup. The COM variant unwrapping helper now leaves VLA objects intact. The value picker also accepts free text directly as a new value, in addition to the `N` option.
-
-### Excel attach fallback (v0.8.4)
-
-`vlax-get-object` returns nil when Excel is not running. The connection logic now falls back to `vlax-get-or-create-object` for both a caught error and a nil result, and keeps the returned Application VLA-object directly rather than passing it through the variant-unwrapper.
-
-### AutoLISP COM-object type compatibility (v0.8.3)
-
-Replaced the unavailable `VLAX-OBJECTP` function with a small helper based on AutoLISP's core `TYPE` function, which identifies VLA objects as `VLA-OBJECT`. This preserves the explicit COM-object validation without calling an undefined function in the user's AutoCAD environment.
-
-### Excel COM connection diagnostics (v0.8.2)
-
-The Excel attach/open routine now validates the Application, Workbooks, Workbook, Worksheets and Worksheet COM objects individually. Unexpected failures are caught and reported with the exact stage (for example, connecting to Excel, accessing Workbooks, checking open workbooks, or retrieving worksheet 1), rather than only returning a generic VLA-object nil error.
-
-### Excel last-row scan stability (v0.8.1)
-
-The register scan now finds the last populated asset row using Excel's `End(xlUp)` in column A instead of relying on `UsedRange`. The same row lookup is used by the unique-value picker and `TAGEDIT`. If Excel cannot provide the row, `TAG` stops before inserting a bubble rather than risking duplicate numbering.
-
-### Editing an existing asset
-
-Use `TAGEDIT`, select an existing bubble, then choose the fields to change. The command finds the original row by the block handle stored in Excel column L and updates only selected columns. Other fields remain unchanged. This avoids accidentally editing a different row when copied bubbles have duplicate visible tag text.
-
-### Scale
-
-- `TAGSCALE` sets the default scale for new tags in the current DWG and persists in that drawing.
-- `TAGRESCALE` resizes selected existing bubbles with a relative multiplier; it does not change the default.
-
-### Files
-
-- [AutoLISP source](src/AssetTagger.lsp)
-- [Installation and test instructions](docs/INSTALLATION.md)
+- [v2.0.1 AutoLISP source](src/AssetTagger_2.0.1.lsp)
+- [v2.0.1 installation and export guide](docs/V2.0.1_INSTALLATION.md)
+- [v2.0.1 test plan](docs/V2.0.1_TEST_PLAN.md)
+- [v0.9.5 legacy AutoLISP source](src/AssetTagger.lsp)
+- [v0.9.5 installation guide](docs/INSTALLATION.md)
 - [Test log](docs/TEST_LOG.md)
-- [Asset register CSV headers](templates/AssetRegister_Headers.csv)
-
-## Requirements
-
-- Windows AutoCAD with Visual LISP / ActiveX support.
-- Microsoft Excel desktop.
-- A saved DWG in a writable folder.
 
 ## Development status
 
-**v0.9.5 – aligned form exit controls and Apply callback with Autodesk's documented DCL patterns.** The user confirmed the combined form was working in v0.9.4; the v0.9.5 DCL changes now need a quick in-AutoCAD regression test. The Excel register schema, tag format, numbering and metadata mapping are unchanged.
-
-## Iteration
-
-Report the exact AutoCAD command-line output, AutoCAD version, action taken, and whether the correct Excel row was added/updated. The LISP and test log can then be revised from the result.
+**v2.0.1 source has been created and statically checked for balanced parentheses and terminated strings. It has not been run inside AutoCAD.** Follow the test plan on a copy of a drawing before using it on production P&IDs.
