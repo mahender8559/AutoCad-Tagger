@@ -11,6 +11,7 @@ AutoLISP tools for creating P&ID asset bubbles and storing asset metadata direct
 - `TAG` — create a circular asset bubble. Prompts only for the asset code and insertion point; the next number is calculated from the drawing.
 - `TAGEDIT` — displays the native Properties-palette editing instructions; AutoCAD's `EATTEDIT` is also available.
 - `TAGUPGRADE` — convert selected legacy V3 bubbles to V4, preserving code/number and optionally importing the seven descriptive values from a CSV copy of the legacy register by block handle.
+- `TAGRENUMBER` — after using AutoCAD `COPY`, select only the copied V4 bubbles to assign fresh per-code numbers while retaining all other metadata.
 - `TAGSCALE` — set the default bubble scale stored in the DWG.
 - `TAGRESCALE` — resize selected V3 or V4 bubbles relative to their current size.
 - `TAGCHECK` — report legacy bubbles, duplicate tags and missing descriptive fields.
@@ -27,6 +28,10 @@ AutoLISP tools for creating P&ID asset bubbles and storing asset metadata direct
 - The seven descriptive attributes are block-reference values. Different bubble instances can hold different data.
 - The data is stored in the DWG and is retained when the drawing is saved and reopened.
 - Excel is used only as an export target through AutoCAD's Data Extraction command.
+
+### Copying a repeated substation or equipment group
+
+Use AutoCAD's normal `COPY` command to duplicate the complete geometry and tags. Then run `TAGRENUMBER` and select only the copied V4 asset bubbles. The command previews proposed tags, assigns numbers above the highest number already present for each asset code, and changes only `ASSETNO` and `ASSETTAG`. It sorts copied items by their previous number within each code. Original bubbles and all descriptive metadata remain unchanged, provided they are not included in the renumber selection.
 
 ### Asset code description library
 
