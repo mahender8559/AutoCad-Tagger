@@ -70,3 +70,6 @@ Only mark a test as PASS after it has been run in Windows AutoCAD with Microsoft
 
 
 | 2026-12-19 | Not provided | v2.0.1 DWG-first source/static review | New V4 block with two visible identity attributes, hidden ASSETTAG and seven hidden descriptive attributes; Properties-palette editing, drawing-only numbering, CSV-assisted V3 migration, TAGCHECK and Data Extraction XLSX export added; template picker accepts DXE and DXEX files | Not run in AutoCAD | PENDING | Source created as src/AssetTagger_2.0.1.lsp. Static syntax structure check: balanced parentheses, no unterminated strings. Runtime behavior, Properties visibility, ATTDISP behavior, TAGUPGRADE transforms and -DATAEXTRACTION argument sequence still require AutoCAD testing. |
+
+
+| 2026-12-20 | Not provided | v2.0.1 asset code description library | Added AssetCodeLibrary.csv, TAGCODESETUP, automatic TAG description lookup, and confirmed TAGSYNC for selected V4 blocks | Source updated; not run in AutoCAD | PENDING | Uses the two-column Code,Description CSV, path stored in DWG Named Object Dictionary, re-reads file on every TAG/TAGSYNC. TAGSYNC updates DESCRIPTION only after explicit user confirmation. |
