@@ -698,7 +698,7 @@
   )
 )
 
-(defun c:TAGUPGRADE (/ *error* olderr ss answer oldlayer oldattreq oldattdia i en data upgraded skipped csvpath csvrows defaultcsv)
+(defun c:TAGUPGRADE (/ *error* olderr ss answer oldlayer oldattreq oldattdia i en data upgraded skipped csvpath csvrows defaultcsv *LT2_UPGRADE_IMPORTED* *LT2_UPGRADE_NO_MATCH*)
   (setq olderr *error*
         oldlayer (getvar "CLAYER")
         oldattreq (getvar "ATTREQ")
@@ -818,8 +818,12 @@
                   tagvalue (cdr (assoc "ASSETTAG" attrs))
                   tag (if (and tagvalue (/= tagvalue "")) tagvalue expected)
                   fields nil)
-            (if (and tagvalue (/= tagvalue "") (/= (strcase tagvalue) (strcase expected)))
-              (princ (strcat "\nTAG FIELD OUT OF SYNC: " tagvalue " (expected " expected ")")))
+            (cond
+              ((or (null tagvalue) (= tagvalue ""))
+                (princ (strcat "\nTAG FIELD MISSING: " expected " (restore the full tag value)")))
+              ((/= (strcase tagvalue) (strcase expected))
+                (princ (strcat "\nTAG FIELD OUT OF SYNC: " tagvalue " (expected " expected ")")))
+            )
             (if (member tag seen)
               (progn
                 (setq duplicates (1+ duplicates))
@@ -886,7 +890,7 @@
   (princ)
 )
 
-(defun c:TAGEXPORT (/ template defaultout outfile answer result)
+(defun c:TAGEXPORT (/ template defaultout outfile answer result delete-result)
   (setq template (LT2:get-string-setting "DXE_TEMPLATE"))
   (if (or (null template) (not (findfile template)))
     (progn
@@ -916,7 +920,17 @@
               (initget "Yes No")
               (setq answer (getkword "\nOutput file already exists. Replace it? [Yes/No] <No>: "))
               (if (= answer "Yes")
-                (vl-file-delete outfile)
+                (progn
+                  (setq delete-result
+                    (vl-catch-all-apply 'vl-file-delete (list outfile)))
+                  (if (or (vl-catch-all-error-p delete-result)
+                          (findfile outfile))
+                    (progn
+                      (princ "\nCould not replace the existing output file. Close it in Excel or check folder permissions.")
+                      (setq outfile nil)
+                    )
+                  )
+                )
                 (setq outfile nil))
             )
           )
