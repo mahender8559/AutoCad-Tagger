@@ -32,7 +32,7 @@ Create a reusable Data Extraction DXE/DXEX template once with the current drawin
 
 ### Legacy V3 migration note
 
-The v0.9.5 block (`LT_ASSET_BUBBLE_V3`) contains only `ASSETCODE` and `ASSETNO` in the DWG; descriptive fields were stored in its Excel register. `TAGUPGRADE` transfers the two identity values to a V4 block and can optionally import the seven descriptive values from a CSV copy of the legacy workbook, matching the original handle in column L to descriptive values in columns D:J. It runs on the current layout with World UCS and a uniform XY-plane transform. The original Excel workbook is not modified. The upgrade command skips non-world-plane or non-uniformly scaled legacy blocks.
+The v0.9.5 block (`LT_ASSET_BUBBLE_V3`) contains only `ASSETCODE` and `ASSETNO` in the DWG; descriptive fields were stored in its Excel register. `TAGUPGRADE` transfers the two identity values to a V4 block and can optionally import the seven descriptive values from a CSV copy of the legacy workbook, matching the original handle in column L to descriptive values in columns D:J. It runs on the current layout with World UCS and a uniform positive XY-plane scale. The original Excel workbook is not modified. The upgrade command skips non-world-plane or non-uniformly scaled legacy blocks.
 
 ## v0.9.5 legacy version
 
