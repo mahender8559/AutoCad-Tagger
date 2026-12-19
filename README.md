@@ -21,7 +21,7 @@ AutoLISP tools for creating P&ID asset bubbles and storing asset metadata direct
 
 - Block: `LT_ASSET_BUBBLE_V4`; layer: `ASSET-TAGS`.
 - Visible attributes: `ASSETCODE` and `ASSETNO`.
-- Invisible, editable attributes: `DESCRIPTION`, `LOCATION`, `MANUFACTURER`, `MODEL`, `DNSIZE`, `PNRATING`, and `COMMISSIONING`.
+- Invisible, editable attributes: `ASSETTAG` (the full `LT-CODE-NNN` identifier), `DESCRIPTION`, `LOCATION`, `MANUFACTURER`, `MODEL`, `DNSIZE`, `PNRATING`, and `COMMISSIONING`.
 - The seven descriptive attributes are block-reference values. Different bubble instances can hold different data.
 - The data is stored in the DWG and is retained when the drawing is saved and reopened.
 - Excel is used only as an export target through AutoCAD's Data Extraction command.
@@ -32,7 +32,7 @@ Create a reusable Data Extraction DXE/DXEX template once with the current drawin
 
 ### Legacy V3 migration note
 
-The v0.9.5 block (`LT_ASSET_BUBBLE_V3`) contains only `ASSETCODE` and `ASSETNO` in the DWG; descriptive fields were stored in its Excel register. `TAGUPGRADE` transfers the two identity values to a V4 block and can optionally import the seven descriptive values from a CSV copy of the legacy workbook, matching the original handle in column L to columns D:J. It runs on the current layout with World UCS and a uniform XY-plane transform. The old Excel register is not modified; keep it as a reference and copy the descriptive values into the new Properties fields. The upgrade command skips non-world-plane or non-uniformly scaled legacy blocks.
+The v0.9.5 block (`LT_ASSET_BUBBLE_V3`) contains only `ASSETCODE` and `ASSETNO` in the DWG; descriptive fields were stored in its Excel register. `TAGUPGRADE` transfers the two identity values to a V4 block and can optionally import the seven descriptive values from a CSV copy of the legacy workbook, matching the original handle in column L to descriptive values in columns D:J. It runs on the current layout with World UCS and a uniform XY-plane transform. The original Excel workbook is not modified. The upgrade command skips non-world-plane or non-uniformly scaled legacy blocks.
 
 ## v0.9.5 legacy version
 
