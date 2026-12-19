@@ -530,6 +530,16 @@
   (princ)
 )
 
+(defun LT2:world-ucs-p ()
+  ;; TAGUPGRADE inserts replacement blocks using the active UCS. Require WCS
+  ;; so stored WCS/OCS coordinates and rotations are not silently reinterpreted.
+  (and
+    (equal (getvar "UCSORG") '(0.0 0.0 0.0) 1e-8)
+    (equal (getvar "UCSXDIR") '(1.0 0.0 0.0) 1e-8)
+    (equal (getvar "UCSYDIR") '(0.0 1.0 0.0) 1e-8)
+  )
+)
+
 (defun LT2:upgrade-one (ins / data attrs code number point sx sy sz rot normal newins)
   (setq data (entget ins)
         attrs (LT2:read-attributes ins)
@@ -544,6 +554,9 @@
   (cond
     ((or (null code) (null number) (= code "") (= number ""))
       (princ "\nSkipped a V3 bubble because ASSETCODE or ASSETNO is missing.")
+      nil)
+    ((not (LT2:world-ucs-p))
+      (princ "\nSkipped a V3 bubble because the current UCS is not World. Set UCS to World and run TAGUPGRADE again.")
       nil)
     ((or (not (equal normal '(0.0 0.0 1.0) 1e-8))
          (not (equal sx sy 1e-8))
@@ -564,7 +577,10 @@
 )
 
 (defun c:TAGUPGRADE (/ ss answer oldlayer oldattreq oldattdia i en data upgraded skipped)
-  (setq ss (ssget '((0 . "INSERT") (2 . "LT_ASSET_BUBBLE_V3"))))
+  (setq ss (ssget
+    (list '(0 . "INSERT")
+          '(2 . "LT_ASSET_BUBBLE_V3")
+          (cons 410 (getvar "CTAB")))))
   (if (not ss)
     (princ "\nNo legacy LT_ASSET_BUBBLE_V3 bubbles selected.")
     (progn
