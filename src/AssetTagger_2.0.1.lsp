@@ -587,7 +587,7 @@
     (if (numberp oldattdia) (setvar "ATTDIA" oldattdia))
     (if olderr (setq *error* olderr))
     (if (and msg (not (wcmatch (strcase msg) "*CANCEL*,*QUIT*")))
-      (princ (strcat "\\nTAGUPGRADE error: " msg)))
+      (princ (strcat "\nTAGUPGRADE error: " msg)))
     (princ)
   )
   (setq ss (ssget
