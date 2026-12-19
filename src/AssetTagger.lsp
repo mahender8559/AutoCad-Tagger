@@ -968,7 +968,7 @@
               "  : column {"
               "    : text { key = \"field_name\"; label = \"Choose a value\"; }"
               "    : text { key = \"hint\"; label = \"Select a value from the list, or enter a new value below.\"; }"
-              "    : list_box { key = \"choices\"; width = 64; height = 14; fixed_width = true; fixed_height = true; allow_accept = true; }"
+              "    : list_box { key = \"choices\"; width = 64; height = 14; fixed_width = true; fixed_height = true; allow_accept = true; is_default = true; }"
               "    : edit_box { key = \"newval\"; label = \"New value:\"; edit_width = 58; }"
               "    spacer;"
               "    : row {"
@@ -1020,7 +1020,7 @@
               )
 
               (action_tile "choices"
-                "(setq *LT_PICKER_INDEX* (atoi $value))")
+                "(setq *LT_PICKER_INDEX* (atoi $value)) (if (= $reason 4) (progn (setq *LT_PICKER_RESULT* (list T (nth *LT_PICKER_INDEX* *LT_PICKER_VALUES*))) (done_dialog 1)))")
               (action_tile "use"
                 "(if (and (numberp *LT_PICKER_INDEX*) (>= *LT_PICKER_INDEX* 0) (< *LT_PICKER_INDEX* (length *LT_PICKER_VALUES*))) (progn (setq *LT_PICKER_RESULT* (list T (nth *LT_PICKER_INDEX* *LT_PICKER_VALUES*))) (done_dialog 1)))")
               (action_tile "new"
