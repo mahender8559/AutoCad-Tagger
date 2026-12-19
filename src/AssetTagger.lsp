@@ -1099,7 +1099,7 @@
       ((or (null choice) (= (strcase choice) "DONE"))
         (setq done T))
       ((= (strcase choice) "DESCRIPTION")
-        (setq picked (LT:choose-detail-value ws 4 "item description"))
+        (setq picked (LT:choose-detail-value-commandline (LT:excel-unique-values ws 4) "item description"))
         (if picked
           (progn
             (setq desc (cadr picked))
@@ -1108,7 +1108,7 @@
         )
       )
       ((= (strcase choice) "LOCATION")
-        (setq picked (LT:choose-detail-value ws 5 "location / PHX skid"))
+        (setq picked (LT:choose-detail-value-commandline (LT:excel-unique-values ws 5) "location / PHX skid"))
         (if picked
           (progn
             (setq loc (cadr picked))
@@ -1117,7 +1117,7 @@
         )
       )
       ((= (strcase choice) "MANUFACTURER")
-        (setq picked (LT:choose-detail-value ws 6 "manufacturer"))
+        (setq picked (LT:choose-detail-value-commandline (LT:excel-unique-values ws 6) "manufacturer"))
         (if picked
           (progn
             (setq manufacturer (cadr picked))
@@ -1126,7 +1126,7 @@
         )
       )
       ((= (strcase choice) "MODEL")
-        (setq picked (LT:choose-detail-value ws 7 "model"))
+        (setq picked (LT:choose-detail-value-commandline (LT:excel-unique-values ws 7) "model"))
         (if picked
           (progn
             (setq model (cadr picked))
@@ -1135,7 +1135,7 @@
         )
       )
       ((= (strcase choice) "DNSIZE")
-        (setq picked (LT:choose-detail-value ws 8 "DN size"))
+        (setq picked (LT:choose-detail-value-commandline (LT:excel-unique-values ws 8) "DN size"))
         (if picked
           (progn
             (setq dn (cadr picked))
@@ -1144,7 +1144,7 @@
         )
       )
       ((= (strcase choice) "PNRATING")
-        (setq picked (LT:choose-detail-value ws 9 "PN rating"))
+        (setq picked (LT:choose-detail-value-commandline (LT:excel-unique-values ws 9) "PN rating"))
         (if picked
           (progn
             (setq pn (cadr picked))
@@ -1153,7 +1153,7 @@
         )
       )
       ((= (strcase choice) "COMMISSIONING")
-        (setq picked (LT:choose-detail-value ws 10 "commissioning date"))
+        (setq picked (LT:choose-detail-value-commandline (LT:excel-unique-values ws 10) "commissioning date"))
         (if picked
           (progn
             (setq commissioning (cadr picked))
