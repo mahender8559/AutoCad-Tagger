@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.9.0
+;; LT Asset Tagger - development version 0.9.1
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -1361,6 +1361,10 @@
               )
               (action_tile "accept" "(LT:form-accept) (done_dialog 1)")
               (action_tile "cancel" "(done_dialog 0)")
+              ;; Explicitly initialise every Apply toggle after all DCL tiles exist.
+              (foreach item *LT_FORM_FIELDS*
+                (set_tile (strcat "use_" (cadr item)) "0")
+              )
               (setq result (start_dialog))
               (if (= result 1)
                 (setq result *LT_FORM_RESULT*)
@@ -1384,7 +1388,8 @@
 )
 
 (defun LT:collect-details (ws mode existing / result)
-  ;; One dialog replaces the old repeated field/picker sequence.
+  ;; The single form is the only input path in v0.9.1.
+  ;; Never start the old command-line selector behind a modal DCL window.
   (setq *LT_PICKER_DIALOG_ERROR* nil)
   (setq result
     (vl-catch-all-apply
@@ -1392,21 +1397,18 @@
       (list ws mode existing)
     )
   )
-  (if (or (vl-catch-all-error-p result) *LT_PICKER_DIALOG_ERROR*)
-    (progn
-      (princ
-        (strcat
-          "\nSingle asset form unavailable"
-          (if *LT_PICKER_DIALOG_ERROR*
-            (strcat ": " *LT_PICKER_DIALOG_ERROR*)
-            (strcat ": " (vl-catch-all-error-message result))
-          )
-          ". Reverting to the previous field-by-field picker."
-        )
-      )
-      (LT:collect-details-commandline ws)
+  (cond
+    ((vl-catch-all-error-p result)
+      (setq *LT_LAST_ERROR* (vl-catch-all-error-message result))
+      (princ (strcat "\nSingle asset form error: " *LT_LAST_ERROR*))
+      nil
     )
-    result
+    (*LT_PICKER_DIALOG_ERROR*
+      (setq *LT_LAST_ERROR* *LT_PICKER_DIALOG_ERROR*)
+      (princ (strcat "\nSingle asset form unavailable: " *LT_LAST_ERROR*))
+      nil
+    )
+    (T result)
   )
 )
 
@@ -1787,5 +1789,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.9.0 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
+(princ "\nLT Asset Tagger 0.9.1 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
 (princ)
