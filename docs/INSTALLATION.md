@@ -346,6 +346,46 @@ Only explicitly selected fields are updated. Every unselected cell remains uncha
 7. Select a different bubble and verify only its corresponding row is changed.
 
 
+## Single-screen asset details form (v0.9.0)
+
+The `TAG` and `TAGEDIT` commands now show one form for all seven metadata fields instead of opening a separate picker for each field.
+
+Each row contains:
+- An **Apply** checkbox.
+- A dropdown containing distinct existing values from the corresponding Excel column.
+- A text box where a new value can be typed or the selected dropdown value is displayed.
+
+### Creating a new asset with TAG
+
+1. Run `TAG` and enter the asset code.
+2. The single form opens with all metadata fields.
+3. For an existing value, select it from that field's dropdown. The text box fills automatically and **Apply** is checked.
+4. To enter a new value, type it directly into the text box. **Apply** is checked automatically.
+5. Leave optional fields blank when they do not apply.
+6. Click **Apply details**. The form closes and AutoCAD prompts for the tag insertion point.
+
+Click **Cancel** to abort without inserting or registering a tag.
+
+### Editing an existing asset with TAGEDIT
+
+1. Run `TAGEDIT` and select an existing asset bubble.
+2. The form opens with the existing Excel values prefilled.
+3. Change a value or select a different dropdown value. The corresponding **Apply** checkbox is checked.
+4. You can also check **Apply** manually to write the displayed value, including an intentionally blank value.
+5. Click **Apply details**. Only checked fields are written to Excel; all other columns remain unchanged.
+
+If the combined DCL form cannot be created or loaded, the routine falls back to the previous field-by-field command-line picker.
+
+### v0.9.0 test sequence
+
+1. Run `TAG`, enter `IV`, and confirm one form displays all seven fields.
+2. Choose an existing Location and DN Size from their dropdowns; confirm the text boxes fill and **Apply** is checked.
+3. Enter a new Manufacturer directly; confirm its **Apply** checkbox is checked.
+4. Click **Apply details** and complete insertion. Confirm the correct metadata is written to the new Excel row.
+5. Run `TAGEDIT` on that tag. Confirm current values are prefilled and no checkboxes are selected initially.
+6. Change only Location and click **Apply details**. Confirm only Location changes in the existing row.
+7. Cancel a new `TAG` operation and confirm no bubble or Excel row is created.
+
 ## Reuse existing unique field values (v0.8.7)
 
 The `TAG` and `TAGEDIT` commands show a visible AutoCAD dialog when you choose Description, Location, Manufacturer, Model, DN Size, PN Rating or Commissioning. The dialog lists the distinct values already present in the current drawing's Excel register.
