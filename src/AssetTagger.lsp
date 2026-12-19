@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.8.4
+;; LT Asset Tagger - development version 0.8.5
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -20,12 +20,18 @@
 )
 
 (defun LT:unwrap (v / result)
-  ;; COM properties can return VT_DISPATCH variants. Do not rely on
-  ;; VLAX-VARIANT-P or TYPE naming: safely attempt variant-value.
-  (setq result (vl-catch-all-apply 'vlax-variant-value (list v)))
-  (if (vl-catch-all-error-p result)
-    v
-    (if (eq result v) v (LT:unwrap result))
+  ;; Keep COM objects intact. Calling vlax-variant-value on a VLA object
+  ;; can produce an unusable value in some AutoCAD/Excel COM combinations.
+  (cond
+    ((null v) nil)
+    ((= (type v) 'VLA-OBJECT) v)
+    (T
+      (setq result (vl-catch-all-apply 'vlax-variant-value (list v)))
+      (if (vl-catch-all-error-p result)
+        v
+        (if (eq result v) v (LT:unwrap result))
+      )
+    )
   )
 )
 
@@ -775,14 +781,35 @@
   )
 )
 
-(defun LT:excel-last-data-row-core (ws / rows rowcount bottom lastcell)
-  ;; Find the last non-empty asset row using Excel's End(xlUp) on column A.
-  ;; This avoids relying on UsedRange, which can be unstable in some workbooks.
-  (setq rows (LT:unwrap (vlax-get-property ws 'Rows)))
+(defun LT:excel-last-data-row-core (ws / used rows rowcount firstrow lastused row cellvalue result lastdata)
+  ;; Scan the register's UsedRange rows in column A rather than calling
+  ;; Range.End(xlUp), which can return a COM Type mismatch on some installs.
+  (setq used (LT:unwrap (vlax-get-property ws 'UsedRange)))
+  (setq rows (LT:unwrap (vlax-get-property used 'Rows)))
   (setq rowcount (LT:unwrap (vlax-get-property rows 'Count)))
-  (setq bottom (LT:cell ws rowcount 1))
-  (setq lastcell (LT:unwrap (vlax-invoke-method bottom 'End -4162)))
-  (LT:unwrap (vlax-get-property lastcell 'Row))
+  (setq firstrow (LT:unwrap (vlax-get-property used 'Row)))
+  (if (and (numberp rowcount) (numberp firstrow))
+    (progn
+      (setq lastused (+ firstrow rowcount -1)
+            row (max 2 firstrow)
+            lastdata 1)
+      (while (<= row lastused)
+        (setq result
+          (vl-catch-all-apply 'LT:getcell (list ws row 1)))
+        (if
+          (and
+            (not (vl-catch-all-error-p result))
+            result
+            (/= (vl-string-trim " " (vl-princ-to-string result)) "")
+          )
+          (setq lastdata row)
+        )
+        (setq row (1+ row))
+      )
+      lastdata
+    )
+    nil
+  )
 )
 
 (defun LT:excel-last-data-row (ws / result)
@@ -884,7 +911,7 @@
   (while (not done)
     (setq choice
       (getstring T
-        "\nEnter list number to reuse, N for a new value, or Enter to skip: "
+        "\nEnter list number, N then a new value, type a new value directly, or Enter to skip: "
       )
     )
     (cond
@@ -906,8 +933,14 @@
           (princ "\nInvalid list number. Choose a displayed number, N, or Enter.")
         )
       )
+      ((= choice (itoa (atoi choice)))
+        (princ "\nInvalid list number. Choose a displayed number or enter a new value.")
+      )
       (T
-        (princ "\nEnter a displayed list number, N for a new value, or Enter to skip.")
+        ;; Convenience: accept free text directly as a new value as well as N + value.
+        (setq value choice
+              result (list T value)
+              done T)
       )
     )
   )
@@ -1374,5 +1407,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.8.4 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
+(princ "\nLT Asset Tagger 0.8.5 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
 (princ)
