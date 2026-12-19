@@ -79,7 +79,7 @@
   )
 )
 
-(defun LT2:block-has-required-attributes (/ btr item data tags required ok)
+(defun LT2:block-has-required-attributes (/ btr item data tags required ok tag)
   (setq btr (tblobjname "BLOCK" *LT2_BLOCK*)
         tags nil
         required (append '("ASSETCODE" "ASSETNO" "ASSETTAG")
@@ -104,7 +104,7 @@
   ok
 )
 
-(defun LT2:ensure-block (/ r ok)
+(defun LT2:ensure-block (/ r ok field)
   (if (not (tblsearch "BLOCK" *LT2_BLOCK*))
     (progn
       (setq r *LT2_BUBBLE_RADIUS*
@@ -316,7 +316,7 @@
 )
 
 (defun LT2:insert-at (pt sx sy rotation code number / ins data ok)
-  ;; ATTREQ=0 inserts all nine attributes from their defaults without prompting.
+  ;; ATTREQ=0 inserts all ten attributes from their defaults without prompting.
   (command "_.-INSERT" *LT2_BLOCK* pt sx sy (angtos rotation 0 8))
   (setq ins (entlast)
         data (if ins (entget ins) nil))
