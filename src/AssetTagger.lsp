@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.9.3
+;; LT Asset Tagger - development version 0.9.4
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -1374,7 +1374,8 @@
                 (setq fieldname (car item)
                       key (cadr item)
                       values (cdr (assoc fieldname *LT_FORM_VALUES*))
-                      oldvalue (nth index existing))
+                      ;; NEW TAG passes existing=nil; do not call NTH on a nil list.
+                      oldvalue (if existing (nth index existing) nil))
 
                 (start_list (strcat "list_" key) 3)
                 (add_list "(select existing value)")
@@ -1482,6 +1483,7 @@
   ;; One-screen form only. On any error, terminate a half-initialised DCL
   ;; before returning control to AutoCAD, and report the exact failing stage.
   (setq *LT_PICKER_DIALOG_ERROR* nil
+        *LT_LAST_ERROR* nil
         *LT_FORM_STAGE* "starting the asset details form")
   (setq result
     (vl-catch-all-apply
@@ -1666,9 +1668,14 @@
                           (setq details
                                   (LT:collect-details ws "EDIT" (LT:excel-read-details ws row))
                                 selected (if details (nth 7 details) nil))
-                          (if (null selected)
-                            (princ "\nNo fields selected. Existing Excel details were left unchanged.")
-                            (progn
+                          (if (null details)
+                            (if *LT_LAST_ERROR*
+                              (princ (strcat "\nAsset edit form failed. No Excel details were changed: " *LT_LAST_ERROR*))
+                              (princ "\nAsset edit cancelled. No Excel details were changed.")
+                            )
+                            (if (null selected)
+                              (princ "\nNo fields selected. Existing Excel details were left unchanged.")
+                              (progn
                               (setq updateResult
                                 (vl-catch-all-apply
                                   'LT:excel-update-details
@@ -1684,6 +1691,7 @@
                                   (if *LT_EXCEL_MODE* (princ (strcat "\nExcel mode: " *LT_EXCEL_MODE*)))
                                 )
                               )
+                            )
                             )
                           )
                         )
@@ -1769,7 +1777,10 @@
               ;; Show the complete asset details form once before inserting the tag.
               (setq details (LT:collect-details ws "NEW" nil))
               (if (null details)
-                (princ "\nAsset creation cancelled. No tag was inserted or registered.")
+                (if *LT_LAST_ERROR*
+                  (princ (strcat "\nAsset form failed. No tag was inserted or registered: " *LT_LAST_ERROR*))
+                  (princ "\nAsset creation cancelled. No tag was inserted or registered.")
+                )
                 (progn
                   (setq desc (nth 0 details)
                         loc (nth 1 details)
@@ -1897,5 +1908,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.9.3 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
+(princ "\nLT Asset Tagger 0.9.4 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
 (princ)
