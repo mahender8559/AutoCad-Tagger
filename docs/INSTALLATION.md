@@ -346,7 +346,7 @@ Only explicitly selected fields are updated. Every unselected cell remains uncha
 7. Select a different bubble and verify only its corresponding row is changed.
 
 
-## Single-screen asset details form (v0.9.3)
+## Single-screen asset details form (v0.9.4)
 
 The `TAG` and `TAGEDIT` commands now show one form for all seven metadata fields instead of opening a separate picker for each field.
 
@@ -376,6 +376,10 @@ Click **Cancel** to abort without inserting or registering a tag.
 
 If the combined DCL form cannot be created or loaded, the routine stops and reports the failing setup stage. If a problem occurs after AutoCAD has opened the modal DCL window but before it begins processing input, the routine terminates the half-open dialog and unloads its temporary DCL file. It does not launch the old command-line selector behind the dialog.
 
+
+### v0.9.4 form initialisation fix
+
+For a new `TAG`, the current Excel values list is intentionally empty. The DCL initialisation must therefore leave each new field blank without trying to retrieve an item from a nil existing-values list. The source now guards that lookup. A form initialisation error is reported distinctly from an operator pressing Cancel.
 
 ### First test: Cancel behaviour
 
