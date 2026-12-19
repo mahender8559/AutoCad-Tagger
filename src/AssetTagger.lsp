@@ -1167,11 +1167,16 @@
 )
 
 
-(defun LT:excel-read-details (ws row / values col value)
-  ;; Return current Excel metadata D:J in the same order used by TAG/TAGEDIT.
+(defun LT:excel-read-details (ws row / values col cell result value)
+  ;; Return displayed Excel metadata D:J so dates and formatted values stay readable.
   (setq values nil col 4)
   (while (<= col 10)
-    (setq value (LT:getcell ws row col))
+    (setq cell (LT:cell ws row col))
+    (setq result (vl-catch-all-apply 'vlax-get-property (list cell 'Text)))
+    (if (vl-catch-all-error-p result)
+      (setq value (LT:getcell ws row col))
+      (setq value (LT:unwrap result))
+    )
     (setq values
       (append values
         (list (if value (vl-princ-to-string value) ""))))
@@ -1327,12 +1332,12 @@
           (if (not (new_dialog "lt_asset_details_form" dcl-id))
             (setq *LT_PICKER_DIALOG_ERROR* "AutoCAD could not initialise the asset details dialog.")
             (progn
+              (setq index 0)
               (foreach item *LT_FORM_FIELDS*
                 (setq fieldname (car item)
                       key (cadr item)
                       values (cdr (assoc fieldname *LT_FORM_VALUES*))
-                      index (1+ (vl-position item *LT_FORM_FIELDS*))
-                      oldvalue (nth (1- index) existing))
+                      oldvalue (nth index existing))
                 ;; Every dropdown begins with a neutral item, followed by unique values.
                 (start_list (strcat "list_" key) 3)
                 (add_list "(select existing value)")
@@ -1352,6 +1357,7 @@
                   (strcat "val_" key)
                   (strcat "(LT:form-mark \"" fieldname "\")")
                 )
+                (setq index (1+ index))
               )
               (action_tile "accept" "(LT:form-accept) (done_dialog 1)")
               (action_tile "cancel" "(done_dialog 0)")
