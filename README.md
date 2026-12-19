@@ -2,7 +2,7 @@
 
 AutoLISP utility for assigning unique asset tags in AutoCAD and maintaining a separate Excel register for each DWG.
 
-## Current version: v0.9.2
+## Current version: v0.9.3
 
 ### Commands
 
@@ -25,6 +25,10 @@ AutoLISP utility for assigning unique asset tags in AutoCAD and maintaining a se
 When you choose Description, Location, Manufacturer, Model, DN Size, PN Rating or Commissioning in `TAG` or `TAGEDIT`, AutoCAD opens a visible dialog showing the distinct values already present in that column of the current drawing's Excel register. Select a value and click **Use selected** (or double-click it), type a new value and click **Use new text**, or click **Skip field**. Duplicate values are removed case-insensitively.
 
 The Excel workbook is opened/reused before the field selector appears, so the choices come from the current register. New values remain available in later tagging/editing operations after the workbook is saved.
+
+### Cancel button priority (v0.9.3)
+
+The single asset form now assigns the Cancel button's action immediately after `new_dialog`, before populating dropdowns or configuring edit fields. The DCL button also retains its native `is_cancel = true` behaviour and a direct `done_dialog 0` action, so cancellation does not depend on the later Apply/dropdown callbacks.
 
 ### DCL form responsiveness and recovery (v0.9.2)
 
