@@ -19,18 +19,25 @@
 
 ## Create a tag
 
-1. Enter an asset code, for example `TT`, `IV`, `PG`, or `HX`.
-2. Choose which optional asset details to enter (Description, Location, Manufacturer, Model, DN Size, PN Rating, Commissioning). Press Enter or choose Done when finished.
-3. Pick the insertion point.
-4. The routine inserts an attributed block on layer `ASSET-TAGS`.
-5. The routine creates or updates `<DWGNAME>_AssetRegister.xlsx` beside the DWG.
+1. Run `TAG` and enter an asset code, for example `TT`, `IV`, `PG`, or `HX`.
+2. The single-screen asset details form opens with Description, Location / PHX Skid, Manufacturer, Model, DN Size, PN Rating and Commissioning.
+3. For an existing value, select it from the field's dropdown. The corresponding text box is populated.
+4. To enter a new value, type directly into the text box.
+5. Mark **Apply** for every field to be written to the register. A field is marked automatically when its value is changed or selected.
+6. Click **OK** to accept the details, or **Cancel** to abort without creating a tag.
+7. Pick the insertion point for the generated asset tag.
+8. The routine inserts the attributed block on layer `ASSET-TAGS` and appends the record to `<DWGNAME>_AssetRegister.xlsx` beside the DWG.
 
-The workbook has the requested asset register columns A:J, plus audit columns:
-- Drawing
-- Block Handle
-- Created At
+The workbook has asset fields A:J plus audit fields: Drawing, Block Handle and Created At. The Excel workbook remains open after the operation.
 
-Manufacturer, Model, DN Size, PN Rating, and Date of Commissioning are intentionally left blank for completion in Excel.
+## Edit an existing tag
+
+1. Run `TAGEDIT` and select an existing asset bubble.
+2. The same single-screen form opens with the current Excel values prefilled.
+3. Change a text value or select a different dropdown value. The corresponding **Apply** checkbox is selected.
+4. Click **OK** to save checked fields, or **Cancel** to leave the Excel row unchanged.
+5. Only checked fields are updated; all other values remain unchanged.
+
 
 ## Expected numbering test
 
@@ -346,7 +353,7 @@ Only explicitly selected fields are updated. Every unselected cell remains uncha
 7. Select a different bubble and verify only its corresponding row is changed.
 
 
-## Single-screen asset details form (v0.9.4)
+## Single-screen asset details form (v0.9.5)
 
 The `TAG` and `TAGEDIT` commands now show one form for all seven metadata fields instead of opening a separate picker for each field.
 
@@ -374,8 +381,12 @@ Click **Cancel** to abort without inserting or registering a tag.
 4. You can also check **Apply** manually to write the displayed value, including an intentionally blank value.
 5. Click **Apply details**. Only checked fields are written to Excel; all other columns remain unchanged.
 
-If the combined DCL form cannot be created or loaded, the routine stops and reports the failing setup stage. If a problem occurs after AutoCAD has opened the modal DCL window but before it begins processing input, the routine terminates the half-open dialog and unloads its temporary DCL file. It does not launch the old command-line selector behind the dialog.
+The v0.9.5 form uses Autodesk's standard `ok_cancel;` DCL assembly. The Apply action collects the values in one `progn` expression before closing the dialog. If a problem occurs after AutoCAD has opened the modal DCL window but before it begins processing input, the routine terminates the half-open dialog and unloads its temporary DCL file. It does not launch the old command-line selector behind the dialog.
 
+
+### v0.9.5 Autodesk DCL sequence
+
+The form follows Autodesk's documented sequence: `load_dialog`, check `new_dialog`, populate lists with `start_list` / `add_list` / `end_list`, set initial tile values, register `action_tile` callbacks, call `start_dialog`, then `unload_dialog`. The standard `ok_cancel;` assembly owns the Cancel button rather than defining a duplicate custom Cancel action.
 
 ### v0.9.4 form initialisation fix
 
