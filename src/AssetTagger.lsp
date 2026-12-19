@@ -999,7 +999,7 @@
             (setq *LT_PICKER_DIALOG_ERROR* "AutoCAD could not initialise the asset value dialog.")
             (progn
               (set_tile "field_name"
-                (strcat "Field: " fieldlabel " — select an existing value or enter a new one."))
+                (strcat "Field: " fieldlabel " - select an existing value or enter a new one."))
               (if values
                 (set_tile "hint"
                   "Tip: double-click a value, or select it and click Use selected.")
