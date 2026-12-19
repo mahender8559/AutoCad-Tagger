@@ -82,7 +82,7 @@
 (defun LT2:block-has-required-attributes (/ btr item data tags required ok)
   (setq btr (tblobjname "BLOCK" *LT2_BLOCK*)
         tags nil
-        required (append '("ASSETCODE" "ASSETNO")
+        required (append '("ASSETCODE" "ASSETNO" "ASSETTAG")
                          (mapcar 'car *LT2_METADATA_FIELDS*))
         ok T)
   (if btr
@@ -144,6 +144,10 @@
         (setq ok nil)
       )
       (if (not (LT2:make-attdef "ASSETNO" "Asset number" "001" 0.0 (* r -0.48) 0))
+        (setq ok nil)
+      )
+      ;; Full formatted identifier is retained as a hidden export-friendly field.
+      (if (not (LT2:make-attdef "ASSETTAG" "Full asset tag" "" 0.0 0.0 1))
         (setq ok nil)
       )
       ;; Seven descriptive values are stored as invisible, editable attributes.
@@ -279,6 +283,26 @@
   mx
 )
 
+(defun LT2:valid-code-p (code / index char codepoint valid)
+  (setq index 1
+        valid T)
+  (while (and valid (<= index (strlen code)))
+    (setq char (substr code index 1)
+          codepoint (ascii char))
+    (if
+      (not
+        (or
+          (and (>= codepoint 65) (<= codepoint 90))
+          (and (>= codepoint 48) (<= codepoint 57))
+          (= codepoint 95)
+          (= codepoint 45)))
+      (setq valid nil)
+    )
+    (setq index (1+ index))
+  )
+  valid
+)
+
 (defun LT2:format-number (number)
   (strcat
     (cond ((< number 10) "00")
@@ -303,7 +327,9 @@
       (setq ok
         (and
           (LT2:set-attribute-value ins "ASSETCODE" code)
-          (LT2:set-attribute-value ins "ASSETNO" number)))
+          (LT2:set-attribute-value ins "ASSETNO" number)
+          (LT2:set-attribute-value ins "ASSETTAG"
+            (strcat *LT2_PREFIX* "-" (strcase code) "-" number))))
       (if ok ins (progn (entdel ins) nil))
     )
     nil
@@ -495,7 +521,7 @@
   (cond
     ((= code "")
       (princ "\nNo asset code entered."))
-    ((wcmatch code "*[~A-Z0-9_-]*")
+    ((not (LT2:valid-code-p code))
       (princ "\nUse letters, numbers, underscore or hyphen only in the asset code."))
     ((not (LT2:ensure-layer))
       (princ "\nCould not create or access the ASSET-TAGS layer."))
@@ -767,7 +793,7 @@
   (princ)
 )
 
-(defun c:TAGCHECK (/ ss i en data attrs code number tag seen duplicates legacy
+(defun c:TAGCHECK (/ ss i en data attrs code number tag expected tagvalue seen duplicates legacy
                      missing fields item value assets complete)
   (setq ss (ssget "_X" '((0 . "INSERT") (2 . "LT_ASSET_BUBBLE_V4,LT_ASSET_BUBBLE_V3")))
         i 0 assets 0 complete 0 missing 0 duplicates 0 legacy 0 seen nil)
@@ -786,10 +812,14 @@
           (progn
             (setq code (cdr (assoc "ASSETCODE" attrs))
                   number (cdr (assoc "ASSETNO" attrs))
-                  tag (if (and code number (/= code "") (/= number ""))
-                        (strcat "LT-" (strcase code) "-" number)
-                        "<INVALID TAG>")
+                  expected (if (and code number (/= code "") (/= number ""))
+                             (strcat "LT-" (strcase code) "-" number)
+                             "<INVALID TAG>")
+                  tagvalue (cdr (assoc "ASSETTAG" attrs))
+                  tag (if (and tagvalue (/= tagvalue "")) tagvalue expected)
                   fields nil)
+            (if (and tagvalue (/= tagvalue "") (/= (strcase tagvalue) (strcase expected)))
+              (princ (strcat "\nTAG FIELD OUT OF SYNC: " tagvalue " (expected " expected ")")))
             (if (member tag seen)
               (progn
                 (setq duplicates (1+ duplicates))
