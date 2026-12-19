@@ -650,9 +650,15 @@
   ;; Two-column CSV: Code,Description. Read fresh each time so external edits
   ;; are immediately available to the next TAG or TAGSYNC command.
   ;; Duplicate codes are ignored after the first valid occurrence.
-  (setq fp (open path "r")
+  (setq fp
+          (vl-catch-all-apply 'open (list path "r" "utf8"))
         rows nil
         duplicates 0)
+  ;; AutoCAD 2021+ supports the explicit UTF-8 encoding argument. Fall back
+  ;; to legacy MBCS open on older AutoLISP engines; ASCII code libraries work there.
+  (if (vl-catch-all-error-p fp)
+    (setq fp (open path "r"))
+  )
   (if (not fp)
     nil
     (progn
