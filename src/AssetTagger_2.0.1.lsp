@@ -903,7 +903,7 @@
         (strcat (getvar "DWGPREFIX")
                 (vl-filename-base (getvar "DWGNAME"))
                 "_AssetRegister.xlsx"))
-      (setq outfile (getfiled "Export Asset Register to Excel" defaultout "xlsx" 1))
+      (setq outfile (getfiled "Export Asset Register to Excel" defaultout "xlsx" 33))
       (if (null outfile)
         (princ "\nExport cancelled.")
         (progn
