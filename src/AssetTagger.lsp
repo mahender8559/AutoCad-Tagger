@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.9.1
+;; LT Asset Tagger - development version 0.9.2
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -1231,7 +1231,24 @@
   (princ)
 )
 
-(defun LT:collect-details-form (ws mode existing / dclfile fp dcl-id result lines line item fieldname key label col values oldvalue index)
+(defun LT:form-cleanup (/)
+  ;; Emergency cleanup for an exception after new_dialog but before start_dialog.
+  (if *LT_FORM_DIALOG_ACTIVE*
+    (vl-catch-all-apply 'term_dialog '())
+  )
+  (setq *LT_FORM_DIALOG_ACTIVE* nil)
+  (if (and (numberp *LT_FORM_DCL_ID*) (>= *LT_FORM_DCL_ID* 0))
+    (vl-catch-all-apply 'unload_dialog (list *LT_FORM_DCL_ID*))
+  )
+  (setq *LT_FORM_DCL_ID* nil)
+  (if (and *LT_FORM_DCL_FILE* (findfile *LT_FORM_DCL_FILE*))
+    (vl-catch-all-apply 'vl-file-delete (list *LT_FORM_DCL_FILE*))
+  )
+  (setq *LT_FORM_DCL_FILE* nil)
+  (princ)
+)
+
+(defun LT:collect-details-form (ws mode existing / dclfile fp dcl-id result lines line item fieldname key label col values oldvalue index action-result)
   ;; Build one form with all metadata fields and their existing Excel choices.
   (setq *LT_FORM_FIELDS*
     '(
@@ -1246,12 +1263,17 @@
   )
   (setq *LT_FORM_VALUES* nil
         *LT_FORM_RESULT* nil
+        *LT_FORM_DIALOG_ACTIVE* nil
+        *LT_FORM_DCL_ID* nil
+        *LT_FORM_DCL_FILE* nil
+        *LT_FORM_STAGE* "reading Excel values"
+        *LT_PICKER_DIALOG_ERROR* nil
         dclfile nil
         fp nil
         dcl-id nil
         result nil)
 
-  ;; Read the unique-value list for every column before opening the dialog.
+  ;; Read each field's distinct values before opening the form.
   (foreach item *LT_FORM_FIELDS*
     (setq fieldname (car item)
           col (nth 3 item)
@@ -1260,16 +1282,19 @@
       (append *LT_FORM_VALUES* (list (cons fieldname values))))
   )
 
+  (setq *LT_FORM_STAGE* "creating the temporary DCL file")
   (setq dclfile
     (vl-catch-all-apply 'vl-filename-mktemp (list "LTAssetDetails" nil ".dcl")))
   (if (vl-catch-all-error-p dclfile)
     (setq *LT_PICKER_DIALOG_ERROR*
       (strcat "Cannot create asset details dialog: "
               (vl-catch-all-error-message dclfile)))
+    (setq *LT_FORM_DCL_FILE* dclfile)
   )
 
   (if (not *LT_PICKER_DIALOG_ERROR*)
     (progn
+      (setq *LT_FORM_STAGE* "writing the temporary DCL file")
       (setq fp (open dclfile "w"))
       (if (not fp)
         (setq *LT_PICKER_DIALOG_ERROR* "Cannot write the temporary asset details dialog.")
@@ -1279,8 +1304,8 @@
               "lt_asset_details_form : dialog {"
               (strcat "  label = \"" (if (= mode "EDIT") "Edit asset details" "New asset details") "\";")
               "  : column {"
-              "    : text { label = \"Choose an existing value from a dropdown or type directly in the value box.\"; }"
-              "    : text { label = \"Tick Apply for every field you want written to the register.\"; }"
+              "    : text { label = \"Choose existing values from dropdowns or type new values directly.\"; }"
+              "    : text { label = \"Apply is checked automatically when you change a value.\"; }"
               "    : boxed_column {"
               "      label = \"Asset information\";"
             )
@@ -1325,50 +1350,108 @@
 
   (if (not *LT_PICKER_DIALOG_ERROR*)
     (progn
+      (setq *LT_FORM_STAGE* "loading the DCL file")
       (setq dcl-id (load_dialog dclfile))
       (if (or (not (numberp dcl-id)) (< dcl-id 0))
         (setq *LT_PICKER_DIALOG_ERROR* "AutoCAD could not load the asset details dialog.")
         (progn
+          (setq *LT_FORM_DCL_ID* dcl-id)
+          (setq *LT_FORM_STAGE* "creating the asset details dialog")
           (if (not (new_dialog "lt_asset_details_form" dcl-id))
             (setq *LT_PICKER_DIALOG_ERROR* "AutoCAD could not initialise the asset details dialog.")
             (progn
-              (setq index 0)
+              ;; Windows takes control when new_dialog succeeds. Track this so any
+              ;; later setup error can explicitly terminate the half-initialised dialog.
+              (setq *LT_FORM_DIALOG_ACTIVE* T
+                    *LT_FORM_STAGE* "initialising dropdowns and edit fields"
+                    index 0)
               (foreach item *LT_FORM_FIELDS*
                 (setq fieldname (car item)
                       key (cadr item)
                       values (cdr (assoc fieldname *LT_FORM_VALUES*))
                       oldvalue (nth index existing))
-                ;; Every dropdown begins with a neutral item, followed by unique values.
+
                 (start_list (strcat "list_" key) 3)
                 (add_list "(select existing value)")
                 (foreach value values (add_list value))
                 (end_list)
+
                 (set_tile (strcat "list_" key) "0")
                 (set_tile (strcat "use_" key) "0")
                 (set_tile
                   (strcat "val_" key)
                   (if oldvalue (vl-princ-to-string oldvalue) "")
                 )
-                (action_tile
-                  (strcat "list_" key)
-                  (strcat "(LT:form-pick \"" fieldname "\" $value)")
+
+                ;; Inline callbacks avoid depending on helper-function resolution
+                ;; while AutoCAD is processing modal DCL events.
+                (setq *LT_FORM_STAGE* (strcat "registering dropdown callback for " label))
+                (setq action-result
+                  (action_tile
+                    (strcat "list_" key)
+                    (strcat
+                      "(if (> (atoi $value) 0) "
+                      "(progn "
+                      "(set_tile \"val_" key "\" "
+                      "(nth (1- (atoi $value)) "
+                      "(cdr (assoc \"" fieldname "\" *LT_FORM_VALUES*)))) "
+                      "(set_tile \"use_" key "\" \"1\")))"
+                    )
+                  )
                 )
-                (action_tile
-                  (strcat "val_" key)
-                  (strcat "(LT:form-mark \"" fieldname "\")")
+                (if (not action-result)
+                  (setq *LT_PICKER_DIALOG_ERROR*
+                    (strcat "Could not attach dropdown callback for " label "."))
+                )
+
+                (if (not *LT_PICKER_DIALOG_ERROR*)
+                  (progn
+                    (setq *LT_FORM_STAGE* (strcat "registering text callback for " label))
+                    (setq action-result
+                      (action_tile
+                        (strcat "val_" key)
+                        (strcat "(set_tile \"use_" key "\" \"1\")")
+                      )
+                    )
+                    (if (not action-result)
+                      (setq *LT_PICKER_DIALOG_ERROR*
+                        (strcat "Could not attach text-field callback for " label "."))
+                    )
+                  )
                 )
                 (setq index (1+ index))
               )
-              (action_tile "accept" "(LT:form-accept) (done_dialog 1)")
-              (action_tile "cancel" "(done_dialog 0)")
-              ;; Explicitly initialise every Apply toggle after all DCL tiles exist.
-              (foreach item *LT_FORM_FIELDS*
-                (set_tile (strcat "use_" (cadr item)) "0")
+
+              (if (not *LT_PICKER_DIALOG_ERROR*)
+                (progn
+                  (setq *LT_FORM_STAGE* "registering Apply and Cancel buttons")
+                  (setq action-result
+                    (action_tile "accept" "(LT:form-accept) (done_dialog 1)"))
+                  (if (not action-result)
+                    (setq *LT_PICKER_DIALOG_ERROR* "Could not attach Apply details button callback.")
+                  )
+                  (if (not *LT_PICKER_DIALOG_ERROR*)
+                    (progn
+                      (setq action-result
+                        (action_tile "cancel" "(done_dialog 0)"))
+                      (if (not action-result)
+                        (setq *LT_PICKER_DIALOG_ERROR* "Could not attach Cancel button callback.")
+                      )
+                    )
+                  )
+                )
               )
-              (setq result (start_dialog))
-              (if (= result 1)
-                (setq result *LT_FORM_RESULT*)
-                (setq result nil)
+
+              (if (not *LT_PICKER_DIALOG_ERROR*)
+                (progn
+                  (setq *LT_FORM_STAGE* "opening the asset details form")
+                  (setq result (start_dialog))
+                  (setq *LT_FORM_DIALOG_ACTIVE* nil)
+                  (if (= result 1)
+                    (setq result *LT_FORM_RESULT*)
+                    (setq result nil)
+                  )
+                )
               )
             )
           )
@@ -1377,20 +1460,32 @@
     )
   )
 
-  (if (and (numberp dcl-id) (>= dcl-id 0))
-    (unload_dialog dcl-id)
+  (if *LT_PICKER_DIALOG_ERROR*
+    (progn
+      (setq *LT_LAST_ERROR* *LT_PICKER_DIALOG_ERROR*)
+      (LT:form-cleanup)
+      nil
+    )
+    (progn
+      (if (and (numberp dcl-id) (>= dcl-id 0))
+        (unload_dialog dcl-id)
+      )
+      (setq *LT_FORM_DCL_ID* nil
+            *LT_FORM_DCL_FILE* nil)
+      (if fp (close fp))
+      (if (and dclfile (findfile dclfile))
+        (vl-catch-all-apply 'vl-file-delete (list dclfile))
+      )
+      result
+    )
   )
-  (if fp (close fp))
-  (if (and dclfile (findfile dclfile))
-    (vl-catch-all-apply 'vl-file-delete (list dclfile))
-  )
-  result
 )
 
 (defun LT:collect-details (ws mode existing / result)
-  ;; The single form is the only input path in v0.9.1.
-  ;; Never start the old command-line selector behind a modal DCL window.
-  (setq *LT_PICKER_DIALOG_ERROR* nil)
+  ;; One-screen form only. On any error, terminate a half-initialised DCL
+  ;; before returning control to AutoCAD, and report the exact failing stage.
+  (setq *LT_PICKER_DIALOG_ERROR* nil
+        *LT_FORM_STAGE* "starting the asset details form")
   (setq result
     (vl-catch-all-apply
       'LT:collect-details-form
@@ -1399,12 +1494,28 @@
   )
   (cond
     ((vl-catch-all-error-p result)
-      (setq *LT_LAST_ERROR* (vl-catch-all-error-message result))
+      (LT:form-cleanup)
+      (setq *LT_LAST_ERROR*
+        (strcat
+          "Form failed while "
+          (if *LT_FORM_STAGE* *LT_FORM_STAGE* "initialising the dialog")
+          ": "
+          (vl-catch-all-error-message result)
+        )
+      )
       (princ (strcat "\nSingle asset form error: " *LT_LAST_ERROR*))
       nil
     )
     (*LT_PICKER_DIALOG_ERROR*
-      (setq *LT_LAST_ERROR* *LT_PICKER_DIALOG_ERROR*)
+      (LT:form-cleanup)
+      (setq *LT_LAST_ERROR*
+        (strcat
+          "Form failed while "
+          (if *LT_FORM_STAGE* *LT_FORM_STAGE* "initialising the dialog")
+          ": "
+          *LT_PICKER_DIALOG_ERROR*
+        )
+      )
       (princ (strcat "\nSingle asset form unavailable: " *LT_LAST_ERROR*))
       nil
     )
@@ -1789,5 +1900,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.9.1 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
+(princ "\nLT Asset Tagger 0.9.2 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
 (princ)
