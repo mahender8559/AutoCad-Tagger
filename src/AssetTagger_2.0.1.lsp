@@ -1101,7 +1101,7 @@
           (setq records (reverse records)
                 plan (LT2:renumber-build-plan records))
           (princ (strcat "\nCopied V4 bubbles selected: " (itoa (length plan))))
-          (princ "\nProposed new tags (ordered by asset code and previous number):")
+          (princ "\nProposed new tags (grouped by code, in previous-number order):")
           (foreach item plan
             (princ
               (strcat
