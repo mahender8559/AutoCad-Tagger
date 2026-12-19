@@ -48,3 +48,7 @@ Only mark a test as PASS after it has been run in Windows AutoCAD with Microsoft
 | Pending | Not provided | v0.8.6 DCL fallback | If DCL cannot load, command-line picker remains available and tagging can continue | Not run | NOT RUN | Confirm fallback diagnostic is clear if dialog creation fails. |
 
 | Pending | Not provided | v0.8.7 DCL attribute compatibility | Dialog loads with a scrollable list; Use selected is the default action; list double-click commits the chosen value | Not run | NOT RUN | Corrected the DCL definition so `is_default` is used only on the button tile (not the list_box). The list_box uses `allow_accept` and callback reason code 4 for double-click selection. |
+
+| Pending | Not provided | v0.9.0 single-screen TAG form | One form displays all seven fields with existing-value dropdowns and editable text boxes; apply writes checked fields; Cancel inserts nothing | Not run | NOT RUN | Replaces repeated field selection and individual picker dialogs. |
+| Pending | Not provided | v0.9.0 TAGEDIT prefilled form | Existing metadata is prefilled; only changed/checked fields are updated in the original row | Not run | NOT RUN | Verify untouched Excel columns remain unchanged. |
+| Pending | Not provided | v0.9.0 form fallback | If combined DCL form cannot load, previous field-by-field command-line workflow remains usable | Not run | NOT RUN | Fallback now calls command-line picker directly, independent of old DCL picker. |
