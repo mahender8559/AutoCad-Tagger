@@ -1436,7 +1436,6 @@
                     (setq *LT_PICKER_DIALOG_ERROR* "Could not attach Apply details button callback.")
                   )
                   ;; Cancel was registered immediately after new_dialog.
-                  )
                 )
               )
 
