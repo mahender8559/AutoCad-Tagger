@@ -576,7 +576,20 @@
   )
 )
 
-(defun c:TAGUPGRADE (/ ss answer oldlayer oldattreq oldattdia i en data upgraded skipped)
+(defun c:TAGUPGRADE (/ *error* olderr ss answer oldlayer oldattreq oldattdia i en data upgraded skipped)
+  (setq olderr *error*
+        oldlayer (getvar "CLAYER")
+        oldattreq (getvar "ATTREQ")
+        oldattdia (getvar "ATTDIA"))
+  (defun *error* (msg)
+    (if oldlayer (setvar "CLAYER" oldlayer))
+    (if (numberp oldattreq) (setvar "ATTREQ" oldattreq))
+    (if (numberp oldattdia) (setvar "ATTDIA" oldattdia))
+    (if olderr (setq *error* olderr))
+    (if (and msg (not (wcmatch (strcase msg) "*CANCEL*,*QUIT*")))
+      (princ (strcat "\\nTAGUPGRADE error: " msg)))
+    (princ)
+  )
   (setq ss (ssget
     (list '(0 . "INSERT")
           '(2 . "LT_ASSET_BUBBLE_V3")
@@ -623,6 +636,10 @@
       )
     )
   )
+  (if oldlayer (setvar "CLAYER" oldlayer))
+  (if (numberp oldattreq) (setvar "ATTREQ" oldattreq))
+  (if (numberp oldattdia) (setvar "ATTDIA" oldattdia))
+  (if olderr (setq *error* olderr))
   (princ)
 )
 
