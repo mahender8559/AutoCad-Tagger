@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.8.7
+;; LT Asset Tagger - development version 0.9.0
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -1076,7 +1076,7 @@
   )
 )
 
-(defun LT:collect-details (ws / choice done desc loc manufacturer model dn pn commissioning selected picked)
+(defun LT:collect-details-commandline (ws / choice done desc loc manufacturer model dn pn commissioning selected picked)
   ;; Return seven values plus the explicitly selected fields.
   (setq desc ""
         loc ""
@@ -1164,6 +1164,244 @@
     )
   )
   (list desc loc manufacturer model dn pn commissioning selected)
+)
+
+
+(defun LT:excel-read-details (ws row / values col value)
+  ;; Return current Excel metadata D:J in the same order used by TAG/TAGEDIT.
+  (setq values nil col 4)
+  (while (<= col 10)
+    (setq value (LT:getcell ws row col))
+    (setq values
+      (append values
+        (list (if value (vl-princ-to-string value) ""))))
+    (setq col (1+ col))
+  )
+  values
+)
+
+(defun LT:form-mark (field / item key)
+  ;; Mark a field as selected when the operator types into its edit box.
+  (setq item (assoc field *LT_FORM_FIELDS*))
+  (if item
+    (set_tile (strcat "use_" (cadr item)) "1")
+  )
+  (princ)
+)
+
+(defun LT:form-pick (field index / item key values idx value)
+  ;; Selecting an existing dropdown item copies it into that field's edit box.
+  (setq item (assoc field *LT_FORM_FIELDS*)
+        idx (atoi index))
+  (if (and item (> idx 0))
+    (progn
+      (setq key (cadr item)
+            values (cdr (assoc field *LT_FORM_VALUES*))
+            value (nth (1- idx) values))
+      (if value
+        (progn
+          (set_tile (strcat "val_" key) value)
+          (set_tile (strcat "use_" key) "1")
+        )
+      )
+    )
+  )
+  (princ)
+)
+
+(defun LT:form-accept (/ values selected item key fieldname textval)
+  ;; Collect all seven inputs plus exactly the fields the user marked Apply.
+  (setq values nil selected nil)
+  (foreach item *LT_FORM_FIELDS*
+    (setq fieldname (car item)
+          key (cadr item)
+          textval (get_tile (strcat "val_" key)))
+    (setq values (append values (list textval)))
+    (if (= (get_tile (strcat "use_" key)) "1")
+      (setq selected (cons fieldname selected))
+    )
+  )
+  (setq *LT_FORM_RESULT*
+    (append values (list (reverse selected))))
+  (princ)
+)
+
+(defun LT:collect-details-form (ws mode existing / dclfile fp dcl-id result lines line item fieldname key label col values oldvalue index)
+  ;; Build one form with all metadata fields and their existing Excel choices.
+  (setq *LT_FORM_FIELDS*
+    '(
+      ("DESCRIPTION" "desc" "Description" 4)
+      ("LOCATION" "loc" "Location / PHX Skid" 5)
+      ("MANUFACTURER" "manufacturer" "Manufacturer" 6)
+      ("MODEL" "model" "Model" 7)
+      ("DNSIZE" "dn" "DN Size" 8)
+      ("PNRATING" "pn" "PN Rating" 9)
+      ("COMMISSIONING" "commissioning" "Commissioning" 10)
+    )
+  )
+  (setq *LT_FORM_VALUES* nil
+        *LT_FORM_RESULT* nil
+        dclfile nil
+        fp nil
+        dcl-id nil
+        result nil)
+
+  ;; Read the unique-value list for every column before opening the dialog.
+  (foreach item *LT_FORM_FIELDS*
+    (setq fieldname (car item)
+          col (nth 3 item)
+          values (LT:excel-unique-values ws col))
+    (setq *LT_FORM_VALUES*
+      (append *LT_FORM_VALUES* (list (cons fieldname values))))
+  )
+
+  (setq dclfile
+    (vl-catch-all-apply 'vl-filename-mktemp (list "LTAssetDetails" nil ".dcl")))
+  (if (vl-catch-all-error-p dclfile)
+    (setq *LT_PICKER_DIALOG_ERROR*
+      (strcat "Cannot create asset details dialog: "
+              (vl-catch-all-error-message dclfile)))
+  )
+
+  (if (not *LT_PICKER_DIALOG_ERROR*)
+    (progn
+      (setq fp (open dclfile "w"))
+      (if (not fp)
+        (setq *LT_PICKER_DIALOG_ERROR* "Cannot write the temporary asset details dialog.")
+        (progn
+          (setq lines
+            (list
+              "lt_asset_details_form : dialog {"
+              (strcat "  label = \"" (if (= mode "EDIT") "Edit asset details" "New asset details") "\";")
+              "  : column {"
+              "    : text { label = \"Choose an existing value from a dropdown or type directly in the value box.\"; }"
+              "    : text { label = \"Tick Apply for every field you want written to the register.\"; }"
+              "    : boxed_column {"
+              "      label = \"Asset information\";"
+            )
+          )
+          (foreach item *LT_FORM_FIELDS*
+            (setq fieldname (car item)
+                  key (cadr item)
+                  label (caddr item))
+            (setq line
+              (strcat
+                "      : row {"
+                " : toggle { key = \"use_" key "\"; label = \"Apply\"; width = 8; }"
+                " : text { label = \"" label "\"; width = 19; }"
+                " : popup_list { key = \"list_" key "\"; width = 25; }"
+                " : edit_box { key = \"val_" key "\"; edit_width = 34; }"
+                " }"
+              )
+            )
+            (setq lines (append lines (list line)))
+          )
+          (setq lines
+            (append lines
+              '(
+                "    }"
+                "    spacer;"
+                "    : row {"
+                "      : button { key = \"accept\"; label = \"Apply details\"; width = 20; is_default = true; }"
+                "      : button { key = \"cancel\"; label = \"Cancel\"; width = 14; is_cancel = true; }"
+                "    }"
+                "  }"
+                "}"
+              )
+            )
+          )
+          (foreach line lines (write-line line fp))
+          (close fp)
+          (setq fp nil)
+        )
+      )
+    )
+  )
+
+  (if (not *LT_PICKER_DIALOG_ERROR*)
+    (progn
+      (setq dcl-id (load_dialog dclfile))
+      (if (or (not (numberp dcl-id)) (< dcl-id 0))
+        (setq *LT_PICKER_DIALOG_ERROR* "AutoCAD could not load the asset details dialog.")
+        (progn
+          (if (not (new_dialog "lt_asset_details_form" dcl-id))
+            (setq *LT_PICKER_DIALOG_ERROR* "AutoCAD could not initialise the asset details dialog.")
+            (progn
+              (foreach item *LT_FORM_FIELDS*
+                (setq fieldname (car item)
+                      key (cadr item)
+                      values (cdr (assoc fieldname *LT_FORM_VALUES*))
+                      index (1+ (vl-position item *LT_FORM_FIELDS*))
+                      oldvalue (nth (1- index) existing))
+                ;; Every dropdown begins with a neutral item, followed by unique values.
+                (start_list (strcat "list_" key) 3)
+                (add_list "(select existing value)")
+                (foreach value values (add_list value))
+                (end_list)
+                (set_tile (strcat "list_" key) "0")
+                (set_tile (strcat "use_" key) "0")
+                (set_tile
+                  (strcat "val_" key)
+                  (if oldvalue (vl-princ-to-string oldvalue) "")
+                )
+                (action_tile
+                  (strcat "list_" key)
+                  (strcat "(LT:form-pick \"" fieldname "\" $value)")
+                )
+                (action_tile
+                  (strcat "val_" key)
+                  (strcat "(LT:form-mark \"" fieldname "\")")
+                )
+              )
+              (action_tile "accept" "(LT:form-accept) (done_dialog 1)")
+              (action_tile "cancel" "(done_dialog 0)")
+              (setq result (start_dialog))
+              (if (= result 1)
+                (setq result *LT_FORM_RESULT*)
+                (setq result nil)
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+
+  (if (and (numberp dcl-id) (>= dcl-id 0))
+    (unload_dialog dcl-id)
+  )
+  (if fp (close fp))
+  (if (and dclfile (findfile dclfile))
+    (vl-catch-all-apply 'vl-file-delete (list dclfile))
+  )
+  result
+)
+
+(defun LT:collect-details (ws mode existing / result)
+  ;; One dialog replaces the old repeated field/picker sequence.
+  (setq *LT_PICKER_DIALOG_ERROR* nil)
+  (setq result
+    (vl-catch-all-apply
+      'LT:collect-details-form
+      (list ws mode existing)
+    )
+  )
+  (if (or (vl-catch-all-error-p result) *LT_PICKER_DIALOG_ERROR*)
+    (progn
+      (princ
+        (strcat
+          "\nSingle asset form unavailable"
+          (if *LT_PICKER_DIALOG_ERROR*
+            (strcat ": " *LT_PICKER_DIALOG_ERROR*)
+            (strcat ": " (vl-catch-all-error-message result))
+          )
+          ". Reverting to the previous field-by-field picker."
+        )
+      )
+      (LT:collect-details-commandline ws)
+    )
+    result
+  )
 )
 
 (defun LT:excel-append (ws row code num tag desc loc manufacturer model dn pn commissioning handle / hcell)
@@ -1309,8 +1547,9 @@
                           (princ (strcat "\nNo Excel record matches block handle " handle ". The selected bubble may have been copied, or its register row may have been removed. No row was changed.")))
                         (T
                           ;; The selector lists existing unique values from the current workbook columns D:J.
-                          (setq details (LT:collect-details ws)
-                                selected (nth 7 details))
+                          (setq details
+                                  (LT:collect-details ws "EDIT" (LT:excel-read-details ws row))
+                                selected (if details (nth 7 details) nil))
                           (if (null selected)
                             (princ "\nNo fields selected. Existing Excel details were left unchanged.")
                             (progn
@@ -1411,16 +1650,19 @@
                     app (car result)
                     wb (cadr result)
                     ws (caddr result))
-              ;; The field selector now reads unique choices from columns D:J in this register.
-              (setq details (LT:collect-details ws)
-                    desc (nth 0 details)
-                    loc (nth 1 details)
-                    manufacturer (nth 2 details)
-                    model (nth 3 details)
-                    dn (nth 4 details)
-                    pn (nth 5 details)
-                    commissioning (nth 6 details))
-              (setq vals (LT:excel-max-and-next-row ws code))
+              ;; Show the complete asset details form once before inserting the tag.
+              (setq details (LT:collect-details ws "NEW" nil))
+              (if (null details)
+                (princ "\nAsset creation cancelled. No tag was inserted or registered.")
+                (progn
+                  (setq desc (nth 0 details)
+                        loc (nth 1 details)
+                        manufacturer (nth 2 details)
+                        model (nth 3 details)
+                        dn (nth 4 details)
+                        pn (nth 5 details)
+                        commissioning (nth 6 details))
+(setq vals (LT:excel-max-and-next-row ws code))
               (if (null vals)
                 (princ
                   (strcat
@@ -1481,6 +1723,9 @@
                   )
                 )
               )
+              
+                )
+              )
               ;; Leave the existing Excel register open in all cases.
               (if (and app wb)
                 (progn
@@ -1536,5 +1781,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.8.7 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
+(princ "\nLT Asset Tagger 0.9.0 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
 (princ)
