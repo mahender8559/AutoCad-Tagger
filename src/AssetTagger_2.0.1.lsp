@@ -816,7 +816,7 @@
                              (strcat "LT-" (strcase code) "-" number)
                              "<INVALID TAG>")
                   tagvalue (cdr (assoc "ASSETTAG" attrs))
-                  tag (if (and tagvalue (/= tagvalue "")) tagvalue expected)
+                  tag expected
                   fields nil)
             (cond
               ((or (null tagvalue) (= tagvalue ""))
