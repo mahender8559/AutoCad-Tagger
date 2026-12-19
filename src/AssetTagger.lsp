@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.9.2
+;; LT Asset Tagger - development version 0.9.3
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -1333,7 +1333,7 @@
                 "    spacer;"
                 "    : row {"
                 "      : button { key = \"accept\"; label = \"Apply details\"; width = 20; is_default = true; }"
-                "      : button { key = \"cancel\"; label = \"Cancel\"; width = 14; is_cancel = true; }"
+                "      : button { key = \"cancel\"; label = \"Cancel\"; width = 14; is_cancel = true; action = \"(done_dialog 0)\"; }"
                 "    }"
                 "  }"
                 "}"
@@ -1360,10 +1360,15 @@
           (if (not (new_dialog "lt_asset_details_form" dcl-id))
             (setq *LT_PICKER_DIALOG_ERROR* "AutoCAD could not initialise the asset details dialog.")
             (progn
-              ;; Windows takes control when new_dialog succeeds. Track this so any
-              ;; later setup error can explicitly terminate the half-initialised dialog.
+              ;; Bind Cancel first, before setting up any dropdown or edit tile.
+              ;; The DCL is_cancel/action attributes provide a second native path.
               (setq *LT_FORM_DIALOG_ACTIVE* T
-                    *LT_FORM_STAGE* "initialising dropdowns and edit fields"
+                    *LT_FORM_STAGE* "registering the Cancel action")
+              (setq action-result (action_tile "cancel" "(done_dialog 0)"))
+              (if (not action-result)
+                (setq *LT_PICKER_DIALOG_ERROR* "Could not register the Cancel button action.")
+              )
+              (setq *LT_FORM_STAGE* "initialising dropdowns and edit fields"
                     index 0)
               (foreach item *LT_FORM_FIELDS*
                 (setq fieldname (car item)
@@ -1430,14 +1435,7 @@
                   (if (not action-result)
                     (setq *LT_PICKER_DIALOG_ERROR* "Could not attach Apply details button callback.")
                   )
-                  (if (not *LT_PICKER_DIALOG_ERROR*)
-                    (progn
-                      (setq action-result
-                        (action_tile "cancel" "(done_dialog 0)"))
-                      (if (not action-result)
-                        (setq *LT_PICKER_DIALOG_ERROR* "Could not attach Cancel button callback.")
-                      )
-                    )
+                  ;; Cancel was registered immediately after new_dialog.
                   )
                 )
               )
@@ -1900,5 +1898,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.9.2 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
+(princ "\nLT Asset Tagger 0.9.3 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
 (princ)
