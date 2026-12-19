@@ -348,7 +348,7 @@ Only explicitly selected fields are updated. Every unselected cell remains uncha
 
 ## Reuse existing unique field values (v0.8.0)
 
-The `TAG` and `TAGEDIT` field selector now reads distinct values from the current drawing's Excel register. This avoids repeatedly typing common descriptions, locations, manufacturers, models, DN sizes, PN ratings and commissioning dates.
+The `TAG` and `TAGEDIT` field selector now opens a visible AutoCAD dialog showing distinct values from the current drawing's Excel register. This avoids repeatedly typing common descriptions, locations, manufacturers, models, DN sizes, PN ratings and commissioning dates.
 
 ### How the picker works
 
@@ -361,7 +361,9 @@ The `TAG` and `TAGEDIT` field selector now reads distinct values from the curren
 7. Press Enter at the picker prompt to skip the field and return to the field selector.
 8. Choose another field or press Enter / choose `Done` to finish field selection.
 
-Example:
+If AutoCAD cannot create or load the temporary DCL dialog, the routine falls back to the command-line picker.
+
+Example command-line fallback:
 
 ```
 Select field [Description/Location/Manufacturer/Model/DNSize/PNRating/Commissioning/Done] <Done>: DNSize
@@ -391,7 +393,7 @@ The selected value is recorded as `DN100` without retyping it.
 - The list is read from the current drawing's register, not from other project drawings.
 - The Excel displayed cell text is used, so formatted dates are presented as they appear in Excel.
 - New values are automatically available the next time the picker is used after the register has been saved.
-- If no previous value exists for a field, choose `N` and type the first value, or type the first value directly at the picker prompt.
+- If no previous value exists for a field, the dialog shows an empty list; enter the first value in **New value** and click **Use new text**.
 - If a field is selected in `TAGEDIT` but Enter is pressed at the value prompt, that field is skipped and its existing Excel value is left unchanged.
 
 ### Tests for v0.8.0
