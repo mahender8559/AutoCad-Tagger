@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.8.0
+;; LT Asset Tagger - development version 0.8.1
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -635,67 +635,91 @@
   )
 )
 
-(defun LT:excel-max-and-next-row (ws code / used rows usedcount r c mx lastrow numval)
-  ;; UsedRange bounds the scan so an empty register does not trigger a 100000-row loop.
-  (setq used (LT:unwrap (vlax-get-property ws 'UsedRange)))
-  (setq rows (LT:unwrap (vlax-get-property used 'Rows)))
-  (setq usedcount (LT:unwrap (vlax-get-property rows 'Count)))
-  (setq r 2 mx 0 lastrow 1)
-  (while (<= r usedcount)
-    (setq c (vl-catch-all-apply 'LT:getcell (list ws r 1)))
-    (if
-      (and
-        (not (vl-catch-all-error-p c))
-        c
-        (/= (vl-string-trim " " (vl-princ-to-string c)) "")
-      )
-      (progn
-        (setq lastrow r)
-        (if (= (strcase (vl-princ-to-string c)) (strcase code))
-          (progn
-            (setq numval (LT:getcell ws r 2))
-            (if numval
-              (setq mx (max mx (atoi (vl-princ-to-string numval))))
-            )
-          )
-        )
-      )
-    )
-    (setq r (1+ r))
-  )
-  (list mx (1+ lastrow))
+(defun LT:excel-last-data-row-core (ws / rows rowcount bottom lastcell)
+  ;; Find the last non-empty asset row using Excel's End(xlUp) on column A.
+  ;; This avoids relying on UsedRange, which can be unstable in some workbooks.
+  (setq rows (LT:unwrap (vlax-get-property ws 'Rows)))
+  (setq rowcount (LT:unwrap (vlax-get-property rows 'Count)))
+  (setq bottom (LT:cell ws rowcount 1))
+  (setq lastcell (LT:unwrap (vlax-invoke-method bottom 'End -4162)))
+  (LT:unwrap (vlax-get-property lastcell 'Row))
 )
 
-(defun LT:excel-unique-values (ws col / used rows usedcount row cell raw value key keys values)
-  ;; Read the displayed cell text so Excel dates and formatted values appear
-  ;; exactly as the user sees them in the register.
-  (setq used (LT:unwrap (vlax-get-property ws 'UsedRange)))
-  (setq rows (LT:unwrap (vlax-get-property used 'Rows)))
-  (setq usedcount (LT:unwrap (vlax-get-property rows 'Count)))
-  (setq row 2
-        keys nil
-        values nil)
-  (while (<= row usedcount)
-    (setq cell (LT:cell ws row col))
-    (setq raw (vl-catch-all-apply 'vlax-get-property (list cell 'Text)))
-    (if (not (vl-catch-all-error-p raw))
-      (progn
-        (setq value (LT:unwrap raw))
-        (if (and (= (type value) 'STR)
-                 (/= (vl-string-trim " " value) ""))
-          (progn
-            (setq key (strcase (vl-string-trim " " value)))
-            (if (not (member key keys))
-              (progn
-                (setq keys (cons key keys))
-                (setq values (cons (vl-string-trim " " value) values))
+(defun LT:excel-last-data-row (ws / result)
+  (setq result (vl-catch-all-apply 'LT:excel-last-data-row-core (list ws)))
+  (if (vl-catch-all-error-p result)
+    (progn
+      (setq *LT_LAST_ERROR*
+        (strcat "Could not determine the last asset row in Excel: "
+                (vl-catch-all-error-message result)))
+      nil
+    )
+    result
+  )
+)
+
+(defun LT:excel-max-and-next-row (ws code / lastdata r c mx numval)
+  (setq lastdata (LT:excel-last-data-row ws))
+  (if (null lastdata)
+    nil
+    (progn
+      (setq r 2 mx 0)
+      (while (<= r lastdata)
+        (setq c (vl-catch-all-apply 'LT:getcell (list ws r 1)))
+        (if
+          (and
+            (not (vl-catch-all-error-p c))
+            c
+            (/= (vl-string-trim " " (vl-princ-to-string c)) "")
+          )
+          (if (= (strcase (vl-princ-to-string c)) (strcase code))
+            (progn
+              (setq numval (LT:getcell ws r 2))
+              (if numval
+                (setq mx (max mx (atoi (vl-princ-to-string numval))))
               )
             )
           )
         )
+        (setq r (1+ r))
+      )
+      (list mx (1+ lastdata))
+    )
+  )
+)
+
+(defun LT:excel-unique-values (ws col / lastdata row cell raw value key keys values)
+  ;; Read displayed cell text so dates and formatted values match Excel.
+  ;; Column A is the register's required Primary Asset Code field.
+  (setq lastdata (LT:excel-last-data-row ws)
+        row 2
+        keys nil
+        values nil)
+  (if lastdata
+    (progn
+      (while (<= row lastdata)
+        (setq cell (LT:cell ws row col))
+        (setq raw (vl-catch-all-apply 'vlax-get-property (list cell 'Text)))
+        (if (not (vl-catch-all-error-p raw))
+          (progn
+            (setq value (LT:unwrap raw))
+            (if (and (= (type value) 'STR)
+                     (/= (vl-string-trim " " value) ""))
+              (progn
+                (setq key (strcase (vl-string-trim " " value)))
+                (if (not (member key keys))
+                  (progn
+                    (setq keys (cons key keys))
+                    (setq values (cons (vl-string-trim " " value) values))
+                  )
+                )
+              )
+            )
+          )
+        )
+        (setq row (1+ row))
       )
     )
-    (setq row (1+ row))
   )
   (reverse values)
 )
@@ -886,14 +910,12 @@
   )
 )
 
-(defun LT:excel-find-row-by-handle (ws handle / used rows usedcount row value found)
-  ;; Find the exact asset record using the AutoCAD block handle stored in column L.
-  (setq used (LT:unwrap (vlax-get-property ws 'UsedRange)))
-  (setq rows (LT:unwrap (vlax-get-property used 'Rows)))
-  (setq usedcount (LT:unwrap (vlax-get-property rows 'Count)))
-  (setq row 2
+(defun LT:excel-find-row-by-handle (ws handle / lastdata row value found)
+  ;; Find the exact asset record using the block handle in column L.
+  (setq lastdata (LT:excel-last-data-row ws)
+        row 2
         found nil)
-  (while (and (<= row usedcount) (not found))
+  (while (and lastdata (<= row lastdata) (not found))
     (setq value (LT:getcell ws row 12))
     (if
       (and
@@ -1096,56 +1118,66 @@
                     dn (nth 4 details)
                     pn (nth 5 details)
                     commissioning (nth 6 details))
-              (setq vals (LT:excel-max-and-next-row ws code)
-                    excelmax (car vals)
-                    nextrow (cadr vals))
-              (setq dwgmax (LT:max-in-drawing code)
-                    nextnum (1+ (max excelmax dwgmax)))
-              (setq tag (LT:make-tag code nextnum)
-                    numtxt (LT:format-number nextnum))
-              (LT:ensure-layer)
-              (LT:ensure-block)
-              (setq pt (getpoint (strcat "\nInsertion point for " tag ": ")))
-              (if pt
+              (setq vals (LT:excel-max-and-next-row ws code))
+              (if (null vals)
+                (princ
+                  (strcat
+                    "\nExcel register scan failed. No tag was inserted to avoid duplicate numbering. "
+                    (if *LT_LAST_ERROR* *LT_LAST_ERROR* "The worksheet row lookup returned no result.")
+                  )
+                )
                 (progn
-                  (setq oldlayer (getvar "CLAYER")
-                        oldattreq (getvar "ATTREQ")
-                        oldattdia (getvar "ATTDIA"))
-                  (setvar "ATTREQ" 1)
-                  (setvar "ATTDIA" 0)
-                  (setvar "CLAYER" *LT_LAYER*)
-                  (command "_.-INSERT" *LT_BLOCK* pt bubblescale bubblescale "0" code numtxt)
-                  (setvar "CLAYER" oldlayer)
-                  (setvar "ATTREQ" oldattreq)
-                  (setvar "ATTDIA" oldattdia)
-                  (setq oldlayer nil oldattreq nil oldattdia nil)
-                  (setq ins (entlast)
-                        ed (if ins (entget ins) nil))
-                  (if (not (and ed (= (cdr (assoc 0 ed)) "INSERT")))
-                    (princ "\nBlock insertion was not completed; no Excel row was added.")
+                  (setq excelmax (car vals)
+                        nextrow (cadr vals))
+                  (setq dwgmax (LT:max-in-drawing code)
+                        nextnum (1+ (max excelmax dwgmax)))
+                  (setq tag (LT:make-tag code nextnum)
+                        numtxt (LT:format-number nextnum))
+                  (LT:ensure-layer)
+                  (LT:ensure-block)
+                  (setq pt (getpoint (strcat "\nInsertion point for " tag ": ")))
+                  (if pt
                     (progn
-                      (setq handle (cdr (assoc 5 ed)))
-                      (setq ok
-                        (vl-catch-all-apply
-                          'LT:excel-append
-                          (list ws nextrow code nextnum tag desc loc manufacturer model dn pn commissioning handle)))
-                      (if (vl-catch-all-error-p ok)
+                      (setq oldlayer (getvar "CLAYER")
+                            oldattreq (getvar "ATTREQ")
+                            oldattdia (getvar "ATTDIA"))
+                      (setvar "ATTREQ" 1)
+                      (setvar "ATTDIA" 0)
+                      (setvar "CLAYER" *LT_LAYER*)
+                      (command "_.-INSERT" *LT_BLOCK* pt bubblescale bubblescale "0" code numtxt)
+                      (setvar "CLAYER" oldlayer)
+                      (setvar "ATTREQ" oldattreq)
+                      (setvar "ATTDIA" oldattdia)
+                      (setq oldlayer nil oldattreq nil oldattdia nil)
+                      (setq ins (entlast)
+                            ed (if ins (entget ins) nil))
+                      (if (not (and ed (= (cdr (assoc 0 ed)) "INSERT")))
+                        (princ "\nBlock insertion was not completed; no Excel row was added.")
                         (progn
-                          (entdel ins)
-                          (princ (strcat "\nExcel write failed; inserted block was rolled back: " (vl-catch-all-error-message ok)))
-                        )
-                        (progn
-                          (LT:excel-save-keep-open app wb)
-                          (setq app nil wb nil)
-                          (princ (strcat "\nCreated and registered: " tag))
-                          (princ (strcat "\nRegister: " path))
-                          (if *LT_EXCEL_MODE* (princ (strcat "\nExcel mode: " *LT_EXCEL_MODE*)))
+                          (setq handle (cdr (assoc 5 ed)))
+                          (setq ok
+                            (vl-catch-all-apply
+                              'LT:excel-append
+                              (list ws nextrow code nextnum tag desc loc manufacturer model dn pn commissioning handle)))
+                          (if (vl-catch-all-error-p ok)
+                            (progn
+                              (entdel ins)
+                              (princ (strcat "\nExcel write failed; inserted block was rolled back: " (vl-catch-all-error-message ok)))
+                            )
+                            (progn
+                              (LT:excel-save-keep-open app wb)
+                              (setq app nil wb nil)
+                              (princ (strcat "\nCreated and registered: " tag))
+                              (princ (strcat "\nRegister: " path))
+                              (if *LT_EXCEL_MODE* (princ (strcat "\nExcel mode: " *LT_EXCEL_MODE*)))
+                            )
+                          )
                         )
                       )
                     )
+                    (princ "\nInsertion cancelled. No tag was created.")
                   )
                 )
-                (princ "\nInsertion cancelled. No tag was created.")
               )
               ;; Leave the existing Excel register open in all cases.
               (if (and app wb)
@@ -1202,5 +1234,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.8.0 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
+(princ "\nLT Asset Tagger 0.8.1 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
 (princ)
