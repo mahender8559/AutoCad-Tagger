@@ -346,38 +346,22 @@ Only explicitly selected fields are updated. Every unselected cell remains uncha
 7. Select a different bubble and verify only its corresponding row is changed.
 
 
-## Reuse existing unique field values (v0.8.0)
+## Reuse existing unique field values (v0.8.6)
 
-The `TAG` and `TAGEDIT` field selector now opens a visible AutoCAD dialog showing distinct values from the current drawing's Excel register. This avoids repeatedly typing common descriptions, locations, manufacturers, models, DN sizes, PN ratings and commissioning dates.
+The `TAG` and `TAGEDIT` commands show a visible AutoCAD dialog when you choose Description, Location, Manufacturer, Model, DN Size, PN Rating or Commissioning. The dialog lists the distinct values already present in the current drawing's Excel register.
 
 ### How the picker works
 
 1. Run `TAG` or `TAGEDIT`.
-2. Open/reuse the drawing's Excel register (the command does this before showing the field selector).
-3. Choose a field, such as `DNSize`.
-4. AutoCAD prints the unique values already stored in that Excel column, numbered in first-seen order.
-5. Enter the number beside a value to reuse it.
-6. Enter `N` and then type a new value, or type the new text directly at the picker prompt.
-7. Press Enter at the picker prompt to skip the field and return to the field selector.
+2. Open/reuse the drawing's Excel register (the command does this before the field selector appears).
+3. Choose a field, such as `Location`.
+4. A dialog opens with a scrollable list of existing values for that field.
+5. Click a value and choose **Use selected**, or double-click a value to use it immediately.
+6. To enter a new value, type it in **New value** and choose **Use new text**.
+7. Choose **Skip field** to return to the field selector without setting that field.
 8. Choose another field or press Enter / choose `Done` to finish field selection.
 
-If AutoCAD cannot create or load the temporary DCL dialog, the routine falls back to the command-line picker.
-
-Example command-line fallback:
-
-```
-Select field [Description/Location/Manufacturer/Model/DNSize/PNRating/Commissioning/Done] <Done>: DNSize
-
-Existing DN size values in this register:
-  1) DN50
-  2) DN65
-  3) DN100
-  4) DN125
-
-Enter list number to reuse, N for a new value, type a new value directly, or Enter to skip: 3
-```
-
-The selected value is recorded as `DN100` without retyping it.
+The dialog shows the full value text, so you do not need to remember list numbers or rely on command-line history. If AutoCAD cannot create or load the temporary DCL dialog, the routine falls back to the command-line picker.
 
 ### Value source and behaviour
 
@@ -393,14 +377,15 @@ The selected value is recorded as `DN100` without retyping it.
 - The list is read from the current drawing's register, not from other project drawings.
 - The Excel displayed cell text is used, so formatted dates are presented as they appear in Excel.
 - New values are automatically available the next time the picker is used after the register has been saved.
-- If no previous value exists for a field, the dialog shows an empty list; enter the first value in **New value** and click **Use new text**.
-- If a field is selected in `TAGEDIT` but Enter is pressed at the value prompt, that field is skipped and its existing Excel value is left unchanged.
+- If no previous value exists for a field, the list is empty; enter the first value in **New value** and choose **Use new text**.
+- If a field is selected in `TAGEDIT` but **Skip field** is chosen, that Excel cell is left unchanged.
 
-### Tests for v0.8.0
+### Tests for v0.8.6
 
-1. Create a tag with Description = `Isolation valve`, Location = `Primary LTHW`, DN Size = `DN100`, PN Rating = `PN16`.
-2. Run `TAG` again. Choose each of those fields and confirm the values appear as numbered choices.
-3. Select the appropriate list number and complete the new tag. Confirm the same values are written to the new Excel row.
-4. Choose `N` for Manufacturer and enter a new manufacturer. Run `TAG` again and confirm the new manufacturer appears in the list.
-5. Run `TAGEDIT` on an existing asset, choose `DNSize`, and select a listed size. Confirm only the selected asset's DN Size cell changes.
-6. At a value prompt, press Enter and confirm that field is not cleared or overwritten.
+1. Run `TAG` and choose `Location`. Confirm that the dialog is visible and its list is readable.
+2. Select an existing location and choose **Use selected**. Confirm it is returned to the field selector.
+3. Test double-clicking an existing value. Confirm it selects the value and closes the dialog.
+4. Enter a new manufacturer in **New value** and choose **Use new text**. Save the tag, then run `TAG` again and confirm the new manufacturer appears in the list.
+5. Choose **Skip field** and confirm the field is not added or overwritten.
+6. Run `TAGEDIT` and confirm the same dialog works without changing unselected Excel fields.
+
