@@ -2,7 +2,7 @@
 
 AutoLISP utility for assigning unique asset tags in AutoCAD and maintaining a separate Excel register for each DWG.
 
-## Current version: v0.9.4
+## Current version: v0.9.5
 
 ### Commands
 
@@ -20,11 +20,13 @@ AutoLISP utility for assigning unique asset tags in AutoCAD and maintaining a se
 - Workbook: `<DWGNAME>_AssetRegister.xlsx` beside the DWG.
 - Numbering is independent by asset code and checks both the Excel register and current drawing.
 
-### Excel-backed unique value selection (v0.8.0)
+### Single-screen asset details form (v0.9.0+)
 
-When you choose Description, Location, Manufacturer, Model, DN Size, PN Rating or Commissioning in `TAG` or `TAGEDIT`, AutoCAD opens a visible dialog showing the distinct values already present in that column of the current drawing's Excel register. Select a value and click **Use selected** (or double-click it), type a new value and click **Use new text**, or click **Skip field**. Duplicate values are removed case-insensitively.
+`TAG` and `TAGEDIT` use one form for Description, Location / PHX Skid, Manufacturer, Model, DN Size, PN Rating and Commissioning. Each field has an existing-value dropdown and an editable text box. In `TAGEDIT`, current values are prefilled and only fields marked **Apply** are written to Excel. New values are read from the current drawing's workbook and become available to later operations after saving.
 
-The Excel workbook is opened/reused before the field selector appears, so the choices come from the current register. New values remain available in later tagging/editing operations after the workbook is saved.
+### Autodesk DCL pattern alignment (v0.9.5)
+
+The combined form now uses Autodesk's predefined `ok_cancel;` exit-button assembly. The standard Cancel action is no longer duplicated in both the DCL button definition and an `action_tile` callback. The Apply callback is a single `progn` expression that collects tile values before calling `done_dialog 1`. The documented `load_dialog` → checked `new_dialog` → tile/list initialisation and callback registration → `start_dialog` → `unload_dialog` sequence is retained.
 
 ### Nil existing-values guard (v0.9.4)
 
@@ -90,7 +92,7 @@ Use `TAGEDIT`, select an existing bubble, then choose the fields to change. The 
 
 ## Development status
 
-**v0.8.6 – added a visible DCL list dialog for quicker selection of existing metadata values; command-line fallback retained. Awaiting retest in AutoCAD.** Earlier versions of the tag insertion, circular bubble, numbering, scale controls, Excel register update, optional metadata selection and TAGEDIT workflow have been tested by the user. The new unique-value picker integration still needs testing in the user's AutoCAD installation.
+**v0.9.5 – aligned form exit controls and Apply callback with Autodesk's documented DCL patterns.** The user confirmed the combined form was working in v0.9.4; the v0.9.5 DCL changes now need a quick in-AutoCAD regression test. The Excel register schema, tag format, numbering and metadata mapping are unchanged.
 
 ## Iteration
 
