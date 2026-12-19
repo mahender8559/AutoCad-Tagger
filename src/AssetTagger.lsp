@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.8.2
+;; LT Asset Tagger - development version 0.8.3
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -27,6 +27,12 @@
     v
     (if (eq result v) v (LT:unwrap result))
   )
+)
+
+(defun LT:vla-object-p (obj)
+  ;; TYPE is a core AutoLISP function and reports VLA-OBJECT for COM objects.
+  ;; Avoid VLAX-OBJECTP: it is not defined in some supported AutoLISP installs.
+  (and obj (= (type obj) 'VLA-OBJECT))
 )
 
 (defun LT:getcell (ws row col)
@@ -526,7 +532,7 @@
               (vl-catch-all-error-message result)))
     (setq app (LT:unwrap result))
   )
-  (if (and (not openerror) (not (vlax-objectp app)))
+  (if (and (not openerror) (not (LT:vla-object-p app)))
     (setq openerror "Excel.Application did not return a valid COM object.")
   )
 
@@ -557,7 +563,7 @@
                   (vl-catch-all-error-message result)))
         (setq books (LT:unwrap result))
       )
-      (if (and (not openerror) (not (vlax-objectp books)))
+      (if (and (not openerror) (not (LT:vla-object-p books)))
         (setq openerror "Excel returned an empty Workbooks collection.")
       )
     )
@@ -620,7 +626,7 @@
                 (progn
                   (setq wb (LT:unwrap result)
                         *LT_EXCEL_MODE* "opened existing register workbook from AutoCAD")
-                  (if (not (vlax-objectp wb))
+                  (if (not (LT:vla-object-p wb))
                     (setq openerror "Excel opened the file but returned no workbook object.")
                   )
                 )
@@ -653,7 +659,7 @@
                 (progn
                   (setq wb (LT:unwrap result)
                         *LT_EXCEL_MODE* "created a new register workbook")
-                  (if (not (vlax-objectp wb))
+                  (if (not (LT:vla-object-p wb))
                     (setq openerror "Excel Add returned no workbook object.")
                   )
                 )
@@ -666,7 +672,7 @@
   )
 
   ;; Confirm that the workbook exposes a real worksheet collection and worksheet.
-  (if (and (not openerror) (not (vlax-objectp wb)))
+  (if (and (not openerror) (not (LT:vla-object-p wb)))
     (setq openerror "Excel did not provide a valid workbook object.")
   )
   (if (not openerror)
@@ -680,7 +686,7 @@
                   (vl-catch-all-error-message result)))
         (setq sheets (LT:unwrap result))
       )
-      (if (and (not openerror) (not (vlax-objectp sheets)))
+      (if (and (not openerror) (not (LT:vla-object-p sheets)))
         (setq openerror "Excel returned an empty Worksheets collection.")
       )
     )
@@ -696,7 +702,7 @@
                   (vl-catch-all-error-message result)))
         (setq ws (LT:unwrap result))
       )
-      (if (and (not openerror) (not (vlax-objectp ws)))
+      (if (and (not openerror) (not (LT:vla-object-p ws)))
         (setq openerror "Excel returned an empty first worksheet.")
       )
     )
@@ -1359,5 +1365,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.8.2 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
+(princ "\nLT Asset Tagger 0.8.3 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
 (princ)
