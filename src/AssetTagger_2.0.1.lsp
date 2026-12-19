@@ -1,0 +1,763 @@
+;; LT Asset Tagger - version 2.0.1
+;; DWG-first asset records using native block attributes.
+;; Commands: TAG, TAGEDIT, TAGUPGRADE, TAGSCALE, TAGRESCALE,
+;;           TAGCHECK, TAGEXPORTSETUP, TAGEXPORT
+;; Requires AutoCAD for Windows with Visual LISP / ActiveX support.
+;; Excel is NOT required for tagging or editing. Data Extraction creates XLSX exports.
+
+(vl-load-com)
+
+(setq *LT2_PREFIX* "LT")
+(setq *LT2_BLOCK* "LT_ASSET_BUBBLE_V4")
+(setq *LT2_LEGACY_BLOCK* "LT_ASSET_BUBBLE_V3")
+(setq *LT2_LAYER* "ASSET-TAGS")
+(setq *LT2_BUBBLE_RADIUS* 5.0)
+(setq *LT2_TEXT_HEIGHT* 2.3)
+(setq *LT2_METADATA_FIELDS*
+  '(
+    ("DESCRIPTION" . "Description")
+    ("LOCATION" . "Location / PHX Skid")
+    ("MANUFACTURER" . "Manufacturer")
+    ("MODEL" . "Model")
+    ("DNSIZE" . "DN Size")
+    ("PNRATING" . "PN Rating")
+    ("COMMISSIONING" . "Commissioning")
+  )
+)
+
+(defun LT2:ensure-layer (/ rec data result)
+  (if (not (tblsearch "LAYER" *LT2_LAYER*))
+    (entmake
+      (list '(0 . "LAYER")
+            '(100 . "AcDbSymbolTableRecord")
+            '(100 . "AcDbLayerTableRecord")
+            (cons 2 *LT2_LAYER*)
+            '(70 . 0)
+            '(62 . 7)
+            '(6 . "Continuous"))
+    )
+    (progn
+      (setq rec (tblobjname "LAYER" *LT2_LAYER*)
+            data (entget rec))
+      (if (assoc 62 data)
+        (entmod (subst '(62 . 7) (assoc 62 data) data))
+        (entmod (append data '((62 . 7))))
+      )
+    )
+  )
+  (if (tblsearch "LAYER" *LT2_LAYER*) T nil)
+)
+
+(defun LT2:make-attdef (attname prompt default x y flags)
+  ;; DXF group 70 bit 1 makes descriptive attributes invisible on the schematic.
+  ;; They remain variable per block reference and are available as block properties.
+  (entmake
+    (list
+      '(0 . "ATTDEF")
+      '(100 . "AcDbEntity")
+      '(8 . "0")
+      '(100 . "AcDbText")
+      (list 10 x y 0.0)
+      (cons 40 *LT2_TEXT_HEIGHT*)
+      (cons 1 default)
+      '(50 . 0.0)
+      '(41 . 1.0)
+      '(51 . 0.0)
+      '(7 . "Standard")
+      '(71 . 0)
+      '(72 . 1)
+      (list 11 x y 0.0)
+      '(210 0.0 0.0 1.0)
+      '(100 . "AcDbAttributeDefinition")
+      '(280 . 0)
+      (cons 3 prompt)
+      (cons 2 attname)
+      (cons 70 flags)
+      '(73 . 0)
+      '(74 . 2)
+    )
+  )
+)
+
+(defun LT2:block-has-required-attributes (/ btr item data tags required ok)
+  (setq btr (tblobjname "BLOCK" *LT2_BLOCK*)
+        tags nil
+        required (append '("ASSETCODE" "ASSETNO")
+                         (mapcar 'car *LT2_METADATA_FIELDS*))
+        ok T)
+  (if btr
+    (progn
+      (setq item (entnext btr))
+      (while (and item (/= "ENDBLK" (cdr (assoc 0 (entget item)))))
+        (setq data (entget item))
+        (if (= "ATTDEF" (cdr (assoc 0 data)))
+          (setq tags (cons (strcase (cdr (assoc 2 data))) tags))
+        )
+        (setq item (entnext item))
+      )
+      (foreach tag required
+        (if (not (member tag tags)) (setq ok nil))
+      )
+    )
+    (setq ok nil)
+  )
+  ok
+)
+
+(defun LT2:ensure-block (/ r ok)
+  (if (not (tblsearch "BLOCK" *LT2_BLOCK*))
+    (progn
+      (setq r *LT2_BUBBLE_RADIUS*
+            ok T)
+      (if
+        (not
+          (entmake
+            (list '(0 . "BLOCK")
+                  '(100 . "AcDbEntity")
+                  '(8 . "0")
+                  '(100 . "AcDbBlockBegin")
+                  (cons 2 *LT2_BLOCK*)
+                  '(70 . 2)
+                  '(10 0.0 0.0 0.0)
+                  (cons 3 *LT2_BLOCK*)
+                  '(1 . ""))
+          )
+        )
+        (setq ok nil)
+      )
+      (if
+        (not
+          (entmake
+            (list '(0 . "CIRCLE")
+                  '(100 . "AcDbEntity")
+                  '(8 . "0")
+                  '(100 . "AcDbCircle")
+                  '(10 0.0 0.0 0.0)
+                  (cons 40 r)
+                  '(210 0.0 0.0 1.0))
+          )
+        )
+        (setq ok nil)
+      )
+      ;; The two identity values remain visible inside the bubble.
+      (if (not (LT2:make-attdef "ASSETCODE" "Asset code" "TT" 0.0 (* r 0.48) 0))
+        (setq ok nil)
+      )
+      (if (not (LT2:make-attdef "ASSETNO" "Asset number" "001" 0.0 (* r -0.48) 0))
+        (setq ok nil)
+      )
+      ;; Seven descriptive values are stored as invisible, editable attributes.
+      (foreach field *LT2_METADATA_FIELDS*
+        (if (not (LT2:make-attdef
+                   (car field)
+                   (cdr field)
+                   ""
+                   0.0
+                   0.0
+                   1))
+          (setq ok nil)
+        )
+      )
+      (if
+        (not
+          (entmake
+            (list '(0 . "ENDBLK")
+                  '(100 . "AcDbEntity")
+                  '(8 . "0")
+                  '(100 . "AcDbBlockEnd"))
+          )
+        )
+        (setq ok nil)
+      )
+      (if (not ok)
+        (setq *LT2_LAST_ERROR* "The V4 bubble block could not be created completely.")
+      )
+    )
+  )
+  (if (LT2:block-has-required-attributes)
+    T
+    (progn
+      (setq *LT2_LAST_ERROR*
+        (strcat "Block " *LT2_BLOCK*
+                " already exists but is missing one or more required attribute definitions. "
+                "Do not insert tags with this block; restore the V2.0.1 definition first."))
+      nil
+    )
+  )
+)
+
+(defun LT2:read-attributes (ins / item data tag value result)
+  (setq item (entnext ins)
+        result nil)
+  (while (and item (= "ATTRIB" (cdr (assoc 0 (entget item)))))
+    (setq data (entget item)
+          tag (strcase (if (assoc 2 data) (cdr (assoc 2 data)) ""))
+          value (if (assoc 1 data) (cdr (assoc 1 data)) ""))
+    (setq result (cons (cons tag value) result))
+    (setq item (entnext item))
+  )
+  (reverse result)
+)
+
+(defun LT2:set-attribute-value (ins tag value / item data current updated)
+  (setq item (entnext ins)
+        current (strcase tag)
+        updated nil)
+  (while (and item (= "ATTRIB" (cdr (assoc 0 (entget item)))))
+    (setq data (entget item))
+    (if (= current (strcase (if (assoc 2 data) (cdr (assoc 2 data)) "")))
+      (progn
+        (if (assoc 1 data)
+          (setq data (subst (cons 1 value) (assoc 1 data) data))
+          (setq data (append data (list (cons 1 value))))
+        )
+        (if (entmod data) (setq updated T))
+      )
+    )
+    (setq item (entnext item))
+  )
+  (if updated (entupd ins))
+  updated
+)
+
+(defun LT2:tag-number (txt code / prefix suffix)
+  (setq prefix (strcat *LT2_PREFIX* "-" (strcase code) "-"))
+  (if
+    (and
+      (= (type txt) 'STR)
+      (> (strlen txt) (strlen prefix))
+      (= (strcase (substr txt 1 (strlen prefix))) prefix)
+    )
+    (progn
+      (setq suffix (substr txt (1+ (strlen prefix))))
+      (if
+        (and (> (strlen suffix) 0)
+             (not (wcmatch suffix "*[~0-9]*")))
+        (atoi suffix)
+        0
+      )
+    )
+    0
+  )
+)
+
+(defun LT2:max-in-drawing (code / ss i en data value mx attrs acode anum oldtag)
+  ;; DWG is the only numbering source. Existing V3 and older attributed tags
+  ;; are included so a transition does not restart numbering.
+  (setq mx 0)
+  (if (setq ss (ssget "_X" '((0 . "TEXT,MTEXT"))))
+    (progn
+      (setq i 0)
+      (while (< i (sslength ss))
+        (setq en (ssname ss i)
+              data (entget en)
+              value (cdr (assoc 1 data)))
+        (setq mx (max mx (LT2:tag-number value code)))
+        (setq i (1+ i))
+      )
+    )
+  )
+  (if (setq ss (ssget "_X" '((0 . "INSERT") (66 . 1))))
+    (progn
+      (setq i 0)
+      (while (< i (sslength ss))
+        (setq en (ssname ss i)
+              attrs (LT2:read-attributes en)
+              acode (cdr (assoc "ASSETCODE" attrs))
+              anum (cdr (assoc "ASSETNO" attrs))
+              oldtag (cdr (assoc "ASSETTAG" attrs)))
+        (if oldtag
+          (setq mx (max mx (LT2:tag-number oldtag code)))
+        )
+        (if (and acode anum (= (strcase acode) (strcase code)))
+          (setq mx (max mx (atoi anum)))
+        )
+        (setq i (1+ i))
+      )
+    )
+  )
+  mx
+)
+
+(defun LT2:format-number (number)
+  (strcat
+    (cond ((< number 10) "00")
+          ((< number 100) "0")
+          (T ""))
+    (itoa number))
+)
+
+(defun LT2:make-tag (code number)
+  (strcat *LT2_PREFIX* "-" code "-" (LT2:format-number number))
+)
+
+(defun LT2:insert-at (pt sx sy rotation code number / ins data ok)
+  ;; ATTREQ=0 inserts all nine attributes from their defaults without prompting.
+  (command "_.-INSERT" *LT2_BLOCK* pt sx sy (angtos rotation 0 8))
+  (setq ins (entlast)
+        data (if ins (entget ins) nil))
+  (if (and data
+           (= "INSERT" (cdr (assoc 0 data)))
+           (= (strcase *LT2_BLOCK*) (strcase (cdr (assoc 2 data)))))
+    (progn
+      (setq ok
+        (and
+          (LT2:set-attribute-value ins "ASSETCODE" code)
+          (LT2:set-attribute-value ins "ASSETNO" number)))
+      (if ok ins (progn (entdel ins) nil))
+    )
+    nil
+  )
+)
+
+(defun LT2:settings-dict (/ nod entry dict)
+  (setq nod (namedobjdict)
+        entry (dictsearch nod "LT_ASSET_TAGGER_V2"))
+  (if entry
+    (setq dict (cdr (assoc -1 entry)))
+    (progn
+      (setq dict
+        (entmakex
+          '((0 . "DICTIONARY")
+            (100 . "AcDbDictionary")
+            (280 . 0)
+            (281 . 1))))
+      (if dict (dictadd nod "LT_ASSET_TAGGER_V2" dict))
+    )
+  )
+  dict
+)
+
+(defun LT2:get-number-setting (key default / dict entry xrec data value)
+  (setq dict (LT2:settings-dict))
+  (if dict
+    (progn
+      (setq entry (dictsearch dict key))
+      (if entry
+        (progn
+          (setq xrec (cdr (assoc -1 entry))
+                data (entget xrec)
+                value (cdr (assoc 40 data)))
+          (if (numberp value) value default)
+        )
+        default
+      )
+    )
+    default
+  )
+)
+
+(defun LT2:set-number-setting (key value / dict entry xrec data)
+  (setq dict (LT2:settings-dict))
+  (if (not dict)
+    nil
+    (progn
+      (setq entry (dictsearch dict key))
+      (if entry
+        (progn
+          (setq xrec (cdr (assoc -1 entry))
+                data (entget xrec))
+          (if (assoc 40 data)
+            (setq data (subst (cons 40 value) (assoc 40 data) data))
+            (setq data (append data (list (cons 40 value))))
+          )
+          (if (entmod data) T nil)
+        )
+        (progn
+          (setq xrec
+            (entmakex
+              (list '(0 . "XRECORD")
+                    '(100 . "AcDbXrecord")
+                    '(280 . 1)
+                    (cons 40 value))))
+          (if (and xrec (dictadd dict key xrec)) T nil)
+        )
+      )
+    )
+  )
+)
+
+(defun LT2:get-string-setting (key / dict entry xrec data)
+  (setq dict (LT2:settings-dict))
+  (if dict
+    (progn
+      (setq entry (dictsearch dict key))
+      (if entry
+        (progn
+          (setq xrec (cdr (assoc -1 entry))
+                data (entget xrec))
+          (cdr (assoc 1 data))
+        )
+        nil
+      )
+    )
+    nil
+  )
+)
+
+(defun LT2:set-string-setting (key value / dict entry xrec data)
+  (setq dict (LT2:settings-dict))
+  (if (not dict)
+    nil
+    (progn
+      (setq entry (dictsearch dict key))
+      (if entry
+        (progn
+          (setq xrec (cdr (assoc -1 entry))
+                data (entget xrec))
+          (if (assoc 1 data)
+            (setq data (subst (cons 1 value) (assoc 1 data) data))
+            (setq data (append data (list (cons 1 value))))
+          )
+          (if (entmod data) T nil)
+        )
+        (progn
+          (setq xrec
+            (entmakex
+              (list '(0 . "XRECORD")
+                    '(100 . "AcDbXrecord")
+                    '(280 . 1)
+                    (cons 1 value))))
+          (if (and xrec (dictadd dict key xrec)) T nil)
+        )
+      )
+    )
+  )
+)
+
+(defun c:TAGSCALE (/ current requested saved)
+  (setq current (LT2:get-number-setting "BUBBLE_SCALE" 1.0))
+  (princ (strcat "\nCurrent default bubble scale for this drawing: " (rtos current 2 3)))
+  (setq requested (getreal "\nNew default bubble scale <Enter keeps current>: "))
+  (cond
+    ((null requested)
+      (princ (strcat "\nDefault bubble scale unchanged at " (rtos current 2 3))))
+    ((<= requested 0.0)
+      (princ "\nScale must be greater than zero. Run TAGSCALE again."))
+    (T
+      (setq saved (LT2:set-number-setting "BUBBLE_SCALE" requested))
+      (if saved
+        (princ (strcat "\nDefault bubble scale saved in this DWG: " (rtos requested 2 3)))
+        (princ "\nCould not save the scale setting in this DWG.")))
+  )
+  (princ)
+)
+
+(defun c:TAGRESCALE (/ ss factor i en data base count)
+  (princ "\nSelect one or more LT asset bubbles to resize: ")
+  (setq ss (ssget '((0 . "INSERT") (2 . "LT_ASSET_BUBBLE_V4,LT_ASSET_BUBBLE_V3"))))
+  (if ss
+    (progn
+      (setq factor (getreal "\nRelative scale multiplier (e.g. 1.25 larger, 0.8 smaller): "))
+      (cond
+        ((null factor) (princ "\nResize cancelled."))
+        ((<= factor 0.0) (princ "\nScale multiplier must be greater than zero."))
+        (T
+          (setq i 0 count 0)
+          (while (< i (sslength ss))
+            (setq en (ssname ss i)
+                  data (entget en)
+                  base (cdr (assoc 10 data)))
+            (if base
+              (progn
+                (command "_.SCALE" en "" (trans base en 1) factor)
+                (setq count (1+ count))
+              )
+            )
+            (setq i (1+ i))
+          )
+          (princ (strcat "\nResized " (itoa count) " bubble(s) by factor " (rtos factor 2 3) "."))
+        )
+      )
+    )
+    (princ "\nNo LT asset bubbles selected.")
+  )
+  (princ)
+)
+
+(defun c:TAG (/ *error* olderr code bubblescale nextnum tag point ins
+                oldlayer oldattreq oldattdia made)
+  (setq olderr *error*
+        oldlayer (getvar "CLAYER")
+        oldattreq (getvar "ATTREQ")
+        oldattdia (getvar "ATTDIA"))
+  (defun *error* (msg)
+    (if oldlayer (setvar "CLAYER" oldlayer))
+    (if (numberp oldattreq) (setvar "ATTREQ" oldattreq))
+    (if (numberp oldattdia) (setvar "ATTDIA" oldattdia))
+    (if olderr (setq *error* olderr))
+    (if (and msg (not (wcmatch (strcase msg) "*CANCEL*,*QUIT*")))
+      (princ (strcat "\nAsset Tagger V2 error: " msg)))
+    (princ)
+  )
+
+  (setq code (strcase (vl-string-trim " " (getstring T "\nEnter asset code (e.g. TT, IV, PG, HX): "))))
+  (cond
+    ((= code "")
+      (princ "\nNo asset code entered."))
+    ((wcmatch code "*[~A-Z0-9_-]*")
+      (princ "\nUse letters, numbers, underscore or hyphen only in the asset code."))
+    ((not (LT2:ensure-layer))
+      (princ "\nCould not create or access the ASSET-TAGS layer."))
+    ((not (LT2:ensure-block))
+      (princ (strcat "\n" *LT2_LAST_ERROR*)))
+    (T
+      (setq bubblescale (LT2:get-number-setting "BUBBLE_SCALE" 1.0)
+            nextnum (1+ (LT2:max-in-drawing code))
+            tag (LT2:make-tag code nextnum))
+      (setq point (getpoint (strcat "\nInsertion point for " tag ": ")))
+      (if point
+        (progn
+          (setvar "ATTREQ" 0)
+          (setvar "ATTDIA" 0)
+          (setvar "CLAYER" *LT2_LAYER*)
+          (setq ins (LT2:insert-at point bubblescale bubblescale 0.0 code (LT2:format-number nextnum)))
+          (if ins
+            (progn
+              (setq made T)
+              (princ (strcat "\nCreated: " tag))
+              (princ "\nSelect the bubble and enter its descriptive values in the Properties palette.")
+              (princ "\nNo Excel workbook was opened or modified."))
+            (princ "\nBlock insertion failed. No asset tag was created."))
+        )
+        (princ "\nInsertion cancelled. No tag was created."))
+    )
+  )
+  (if oldlayer (setvar "CLAYER" oldlayer))
+  (if (numberp oldattreq) (setvar "ATTREQ" oldattreq))
+  (if (numberp oldattdia) (setvar "ATTDIA" oldattdia))
+  (if olderr (setq *error* olderr))
+  (princ)
+)
+
+(defun LT2:upgrade-one (ins / data attrs code number point sx sy sz rot normal newins)
+  (setq data (entget ins)
+        attrs (LT2:read-attributes ins)
+        code (cdr (assoc "ASSETCODE" attrs))
+        number (cdr (assoc "ASSETNO" attrs))
+        point (trans (cdr (assoc 10 data)) ins 1)
+        sx (if (assoc 41 data) (cdr (assoc 41 data)) 1.0)
+        sy (if (assoc 42 data) (cdr (assoc 42 data)) 1.0)
+        sz (if (assoc 43 data) (cdr (assoc 43 data)) 1.0)
+        rot (if (assoc 50 data) (cdr (assoc 50 data)) 0.0)
+        normal (if (assoc 210 data) (cdr (assoc 210 data)) '(0.0 0.0 1.0)))
+  (cond
+    ((or (null code) (null number) (= code "") (= number ""))
+      (princ "\nSkipped a V3 bubble because ASSETCODE or ASSETNO is missing.")
+      nil)
+    ((or (not (equal normal '(0.0 0.0 1.0) 1e-8))
+         (not (equal sx sy 1e-8))
+         (not (equal sx sz 1e-8)))
+      (princ "\nSkipped a V3 bubble with a non-world normal or non-uniform scale.")
+      nil)
+    (T
+      (setq newins
+        (LT2:insert-at point sx sy rot (strcase code) number))
+      (if newins
+        (progn
+          (entdel ins)
+          T)
+        (progn
+          (princ "\nCould not create the replacement V4 bubble; original retained.")
+          nil)))
+  )
+)
+
+(defun c:TAGUPGRADE (/ ss answer oldlayer oldattreq oldattdia i en data upgraded skipped)
+  (setq ss (ssget '((0 . "INSERT") (2 . "LT_ASSET_BUBBLE_V3"))))
+  (if (not ss)
+    (princ "\nNo legacy LT_ASSET_BUBBLE_V3 bubbles selected.")
+    (progn
+      (princ "\nThis upgrade preserves ASSETCODE and ASSETNO only.")
+      (princ "\nThe seven descriptive fields were stored in the old Excel register, not the V3 blocks.")
+      (princ "\nThe old Excel register is left untouched; V4 descriptive fields will start blank.")
+      (initget "Yes No")
+      (setq answer (getkword "\nConvert selected V3 bubbles to V4? [Yes/No] <No>: "))
+      (if (= answer "Yes")
+        (if (not (LT2:ensure-block))
+          (princ (strcat "\n" *LT2_LAST_ERROR*))
+          (progn
+            (setq oldlayer (getvar "CLAYER")
+                  oldattreq (getvar "ATTREQ")
+                  oldattdia (getvar "ATTDIA")
+                  i 0 upgraded 0 skipped 0)
+            (setvar "ATTREQ" 0)
+            (setvar "ATTDIA" 0)
+            (while (< i (sslength ss))
+              (setq en (ssname ss i)
+                    data (entget en))
+              (if (and data (= "INSERT" (cdr (assoc 0 data))))
+                (progn
+                  (if (assoc 8 data) (setvar "CLAYER" (cdr (assoc 8 data))))
+                  (if (LT2:upgrade-one en)
+                    (setq upgraded (1+ upgraded))
+                    (setq skipped (1+ skipped)))
+                )
+              )
+              (setq i (1+ i))
+            )
+            (if oldlayer (setvar "CLAYER" oldlayer))
+            (if (numberp oldattreq) (setvar "ATTREQ" oldattreq))
+            (if (numberp oldattdia) (setvar "ATTDIA" oldattdia))
+            (princ (strcat "\nUpgrade complete. Converted: " (itoa upgraded) "; skipped: " (itoa skipped) "."))
+            (princ "\nFill the new descriptive attributes in Properties. Keep the old Excel workbook as a reference until verified.")
+          )
+        )
+        (princ "\nUpgrade cancelled; no blocks changed.")
+      )
+    )
+  )
+  (princ)
+)
+
+(defun c:TAGEDIT ()
+  (princ "\nV2 uses the native Properties palette for asset editing.")
+  (princ "\nSelect an LT asset bubble and edit its Attributes values in Properties.")
+  (princ "\nAlternatively, use AutoCAD's EATTEDIT command.")
+  (princ)
+)
+
+(defun c:TAGCHECK (/ ss i en data attrs code number tag seen duplicates legacy
+                     missing fields item value assets complete)
+  (setq ss (ssget "_X" '((0 . "INSERT") (2 . "LT_ASSET_BUBBLE_V4,LT_ASSET_BUBBLE_V3")))
+        i 0 assets 0 complete 0 missing 0 duplicates 0 legacy 0 seen nil)
+  (if ss
+    (progn
+      (while (< i (sslength ss))
+        (setq en (ssname ss i)
+              data (entget en)
+              attrs (LT2:read-attributes en)
+              assets (1+ assets))
+        (if (= (strcase (cdr (assoc 2 data))) (strcase *LT2_LEGACY_BLOCK*))
+          (progn
+            (setq legacy (1+ legacy))
+            (princ (strcat "\nLEGACY: " (if (cdr (assoc "ASSETCODE" attrs)) (cdr (assoc "ASSETCODE" attrs)) "?")
+                           " - run TAGUPGRADE to add V2 fields.")))
+          (progn
+            (setq code (cdr (assoc "ASSETCODE" attrs))
+                  number (cdr (assoc "ASSETNO" attrs))
+                  tag (if (and code number (/= code "") (/= number ""))
+                        (strcat "LT-" (strcase code) "-" number)
+                        "<INVALID TAG>")
+                  fields nil)
+            (if (member tag seen)
+              (progn
+                (setq duplicates (1+ duplicates))
+                (princ (strcat "\nDUPLICATE: " tag)))
+              (setq seen (cons tag seen)))
+            (foreach item *LT2_METADATA_FIELDS*
+              (setq value (cdr (assoc (car item) attrs)))
+              (if (or (null value) (= (vl-string-trim " " value) ""))
+                (setq fields (cons (cdr item) fields)))
+            )
+            (if fields
+              (progn
+                (setq missing (1+ missing))
+                (princ (strcat "\nMISSING [" tag "]: " (apply 'strcat
+                  (LT2:join (reverse fields) ", "))))
+              )
+              (setq complete (1+ complete))
+            )
+          )
+        )
+        (setq i (1+ i))
+      )
+    )
+  )
+  (princ (strcat "\n\nAsset bubbles checked: " (itoa assets)))
+  (princ (strcat "\nV4 records complete: " (itoa complete)))
+  (princ (strcat "\nV4 records with missing descriptive fields: " (itoa missing)))
+  (princ (strcat "\nLegacy V3 records remaining: " (itoa legacy)))
+  (princ (strcat "\nDuplicate tags detected: " (itoa duplicates)))
+  (princ)
+)
+
+(defun LT2:join (items separator / result)
+  (setq result "")
+  (while items
+    (setq result (if (= result "") (car items) (strcat result separator (car items))))
+    (setq items (cdr items))
+  )
+  (list result)
+)
+
+(defun c:TAGEXPORTSETUP (/ current defaultpath path saved)
+  (setq current (LT2:get-string-setting "DXE_TEMPLATE"))
+  (setq defaultpath
+    (if current
+      current
+      (strcat (getvar "DWGPREFIX") "LT_AssetRegister.dxe")))
+  (princ "\nSelect the saved AutoCAD Data Extraction template (.DXE or .DXEX).")
+  (setq path (getfiled "Select Asset Register Data Extraction Template" defaultpath "dxe" 0))
+  (cond
+    ((null path) (princ "\nTemplate selection cancelled."))
+    ((not (findfile path))
+      (princ "\nThe selected template file does not exist. Run DATAEXTRACTION first and save a template."))
+    (T
+      (setq saved (LT2:set-string-setting "DXE_TEMPLATE" path))
+      (if saved
+        (princ (strcat "\nData Extraction template saved in this DWG: " path))
+        (princ "\nCould not store the template path in this DWG.")))
+  )
+  (princ)
+)
+
+(defun c:TAGEXPORT (/ template defaultout outfile answer result)
+  (setq template (LT2:get-string-setting "DXE_TEMPLATE"))
+  (if (or (null template) (not (findfile template)))
+    (progn
+      (if (and template (not (findfile template)))
+        (princ "\nThe stored DXE template path is no longer valid. Select the template again.")
+      )
+      (c:TAGEXPORTSETUP)
+      (setq template (LT2:get-string-setting "DXE_TEMPLATE"))
+    )
+  )
+  (cond
+    ((or (null template) (not (findfile template)))
+      (princ "\nNo valid Data Extraction template is configured."))
+    ((= (getvar "DWGNAME") "")
+      (princ "\nSave the drawing before exporting its asset register."))
+    (T
+      (setq defaultout
+        (strcat (getvar "DWGPREFIX")
+                (vl-filename-base (getvar "DWGNAME"))
+                "_AssetRegister.xlsx"))
+      (setq outfile (getfiled "Export Asset Register to Excel" defaultout "xlsx" 1))
+      (if (null outfile)
+        (princ "\nExport cancelled.")
+        (progn
+          (if (findfile outfile)
+            (progn
+              (initget "Yes No")
+              (setq answer (getkword "\nOutput file already exists. Replace it? [Yes/No] <No>: "))
+              (if (= answer "Yes")
+                (vl-file-delete outfile)
+                (setq outfile nil))
+            )
+          )
+          (if outfile
+            (progn
+              ;; The selected DXE/DXEX template must be configured for external-file output.
+              (setq result
+                (vl-catch-all-apply
+                  'vl-cmdf
+                  (list "_.-DATAEXTRACTION" template "Xlsx" outfile)))
+              (if (vl-catch-all-error-p result)
+                (princ (strcat "\nData Extraction failed: " (vl-catch-all-error-message result)))
+                (if (findfile outfile)
+                  (princ (strcat "\nAsset register exported: " outfile))
+                  (princ "\nData Extraction command completed. Check AutoCAD's command history and confirm the output file."))
+              )
+            )
+            (princ "\nExport cancelled; existing file was not replaced.")
+          )
+        )
+      )
+    )
+  )
+  (princ)
+)
+
+(princ "\nLT Asset Tagger 2.0.1 loaded. Commands: TAG, TAGEDIT, TAGUPGRADE, TAGSCALE, TAGRESCALE, TAGCHECK, TAGEXPORTSETUP, TAGEXPORT.")
+(princ)
