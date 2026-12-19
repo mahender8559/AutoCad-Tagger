@@ -658,9 +658,12 @@
       (princ "\nSkipped a V3 bubble because the current UCS is not World. Set UCS to World and run TAGUPGRADE again.")
       nil)
     ((or (not (equal normal '(0.0 0.0 1.0) 1e-8))
+         (<= sx 0.0)
+         (<= sy 0.0)
+         (<= sz 0.0)
          (not (equal sx sy 1e-8))
          (not (equal sx sz 1e-8)))
-      (princ "\nSkipped a V3 bubble with a non-world normal or non-uniform scale.")
+      (princ "\nSkipped a V3 bubble with a non-world normal, non-positive scale or non-uniform scale.")
       nil)
     (T
       (setq newins
