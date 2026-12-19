@@ -28,3 +28,6 @@ Only mark a test as PASS after it has been run in Windows AutoCAD with Microsoft
 | Pending | Not provided | v0.8.0 add new picker value | N option accepts new text; value appears as choice next use after save | Not run | NOT RUN | Register workbook is opened before selector |
 | Pending | Not provided | v0.8.0 TAGEDIT picker | Existing values available while editing; selected field updates correct row only | Not run | NOT RUN | Match by AutoCAD block handle |
 | Pending | Not provided | v0.8.0 skip field | Enter at value prompt leaves optional field unchanged/blank | Not run | NOT RUN | Skip distinct from new empty value |
+
+| 2026-12-19 | Not provided | v0.8.0 TAG after entering a new Location value | Field selection should finish and proceed to insertion point without an Excel COM error | `Excel register connection error: bad argument type: VLA-OBJECT nil` appeared after pressing Enter at the field selector; no insertion prompt was shown | FAIL | Entered `Secondary LTHW` as a new Location value. v0.8.1 replaces the UsedRange row scan with an End(xlUp) lookup and guards against insertion if the row scan fails. |
+| Pending | Not provided | v0.8.1 TAG last-row scan | After selecting or skipping details, TAG proceeds to the insertion point and creates the next sequential tag | Not run | NOT RUN | Retest the exact sequence that failed in v0.8.0. |
