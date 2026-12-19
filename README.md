@@ -2,7 +2,7 @@
 
 AutoLISP utility for assigning unique asset tags in AutoCAD and maintaining a separate Excel register for each DWG.
 
-## Current version: v0.8.6
+## Current version: v0.8.7
 
 ### Commands
 
@@ -22,13 +22,13 @@ AutoLISP utility for assigning unique asset tags in AutoCAD and maintaining a se
 
 ### Excel-backed unique value selection (v0.8.0)
 
-When you choose Description, Location, Manufacturer, Model, DN Size, PN Rating or Commissioning in `TAG` or `TAGEDIT`, AutoCAD displays the distinct values already present in that column of the current drawing's Excel register. Enter the list number to reuse an existing value, enter `N` to type a new value, or press Enter to skip that field. Duplicate values are removed case-insensitively. The full value list is printed in AutoCAD's command line.
+When you choose Description, Location, Manufacturer, Model, DN Size, PN Rating or Commissioning in `TAG` or `TAGEDIT`, AutoCAD opens a visible dialog showing the distinct values already present in that column of the current drawing's Excel register. Select a value and click **Use selected** (or double-click it), type a new value and click **Use new text**, or click **Skip field**. Duplicate values are removed case-insensitively.
 
 The Excel workbook is opened/reused before the field selector appears, so the choices come from the current register. New values remain available in later tagging/editing operations after the workbook is saved.
 
-### Visible value picker dialog (v0.8.6)
+### Visible value picker dialog (v0.8.7)
 
-Choosing a metadata field now opens a DCL dialog with a visible, scrollable list of existing unique values. Select a value and click **Use selected**, double-click a list item where supported, enter a new value in the text box and click **Use new text**, or click **Skip field**. If DCL is unavailable, the routine falls back to the command-line picker.
+Choosing a metadata field opens a DCL dialog with a visible, scrollable list of existing unique values. Select a value and click **Use selected**, double-click a list item, enter a new value in the text box and click **Use new text**, or click **Skip field**. The list-box double-click callback uses Autodesk's documented DCL reason code 4; the default action is assigned to the Use selected button. If DCL is unavailable, the routine falls back to the command-line picker.
 
 ### Excel register row scan and picker input (v0.8.5)
 
