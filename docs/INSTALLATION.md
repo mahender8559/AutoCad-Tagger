@@ -346,7 +346,7 @@ Only explicitly selected fields are updated. Every unselected cell remains uncha
 7. Select a different bubble and verify only its corresponding row is changed.
 
 
-## Reuse existing unique field values (v0.8.6)
+## Reuse existing unique field values (v0.8.7)
 
 The `TAG` and `TAGEDIT` commands show a visible AutoCAD dialog when you choose Description, Location, Manufacturer, Model, DN Size, PN Rating or Commissioning. The dialog lists the distinct values already present in the current drawing's Excel register.
 
@@ -380,7 +380,7 @@ The dialog shows the full value text, so you do not need to remember list number
 - If no previous value exists for a field, the list is empty; enter the first value in **New value** and choose **Use new text**.
 - If a field is selected in `TAGEDIT` but **Skip field** is chosen, that Excel cell is left unchanged.
 
-### Tests for v0.8.6
+### Tests for v0.8.7
 
 1. Run `TAG` and choose `Location`. Confirm that the dialog is visible and its list is readable.
 2. Select an existing location and choose **Use selected**. Confirm it is returned to the field selector.
