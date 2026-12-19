@@ -861,16 +861,20 @@
   (list result)
 )
 
-(defun c:TAGEXPORTSETUP (/ current defaultpath path saved)
+(defun c:TAGEXPORTSETUP (/ current defaultpath path saved ext)
   (setq current (LT2:get-string-setting "DXE_TEMPLATE"))
   (setq defaultpath
     (if current
       current
       (strcat (getvar "DWGPREFIX") "LT_AssetRegister.dxe")))
   (princ "\nSelect the saved AutoCAD Data Extraction template (.DXE or .DXEX).")
-  (setq path (getfiled "Select Asset Register Data Extraction Template" defaultpath "dxe" 0))
+  ;; Empty extension filter shows both DXE and DXEX templates in the file dialog.
+  (setq path (getfiled "Select Asset Register Data Extraction Template" defaultpath "" 0))
+  (setq ext (if path (strcase (vl-filename-extension path)) ""))
   (cond
     ((null path) (princ "\nTemplate selection cancelled."))
+    ((not (member ext '(".DXE" ".DXEX")))
+      (princ "\nSelect a .DXE or .DXEX Data Extraction template."))
     ((not (findfile path))
       (princ "\nThe selected template file does not exist. Run DATAEXTRACTION first and save a template."))
     (T
