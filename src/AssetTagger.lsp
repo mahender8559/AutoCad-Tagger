@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.8.1
+;; LT Asset Tagger - development version 0.8.2
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -505,133 +505,243 @@
   conflict
 )
 
-(defun LT:excel-open (path / app books wb sheets ws newfile result openerror)
+(defun LT:excel-open-core (path / app books wb sheets ws newfile result openerror stage)
   (setq *LT_LAST_ERROR* nil
         *LT_EXCEL_MODE* nil
-        newfile (not (findfile path)))
+        *LT_EXCEL_STAGE* "checking the register path"
+        newfile (not (findfile path))
+        openerror nil)
 
-  ;; Attach to the running Excel instance where possible.
+  ;; First attach to an existing Excel instance. If none is available, create one.
+  (setq *LT_EXCEL_STAGE* "connecting to the Excel application")
   (setq result
     (vl-catch-all-apply 'vlax-get-object (list "Excel.Application")))
   (if (vl-catch-all-error-p result)
-    (setq app (vlax-get-or-create-object "Excel.Application"))
+    (setq result
+      (vl-catch-all-apply 'vlax-get-or-create-object (list "Excel.Application")))
+  )
+  (if (vl-catch-all-error-p result)
+    (setq openerror
+      (strcat "Cannot connect to desktop Excel: "
+              (vl-catch-all-error-message result)))
     (setq app (LT:unwrap result))
   )
+  (if (and (not openerror) (not (vlax-objectp app)))
+    (setq openerror "Excel.Application did not return a valid COM object.")
+  )
 
-  (vlax-put-property app 'Visible :vlax-true)
-  (setq books (LT:unwrap (vlax-get-property app 'Workbooks)))
-
-  ;; Reuse the exact open register if it is already in this Excel instance.
-  (setq wb (LT:find-open-workbook books path))
-  (cond
-    (wb
-      (vlax-invoke-method wb 'Activate)
-      (setq newfile nil)
-    )
-    ((not newfile)
-      ;; If a same-name workbook is open but not safely identifiable, stop before
-      ;; asking Excel to open another workbook with that name.
-      (if (LT:find-open-name-conflict books path)
+  ;; Get the Workbooks collection separately so a nil object is diagnosed here.
+  (if (not openerror)
+    (progn
+      (setq *LT_EXCEL_STAGE* "getting Excel's Workbooks collection")
+      (setq result
+        (vl-catch-all-apply 'vlax-get-property (list app 'Workbooks)))
+      (if (vl-catch-all-error-p result)
         (setq openerror
-          (if *LT_LAST_ERROR*
-            *LT_LAST_ERROR*
-            (strcat
-              "A workbook named "
-              (LT:filename-only path)
-              " is already open but its path could not be confirmed. Close duplicate Excel windows and leave only the drawing register open, then run TAG again."
-            )
-          )
+          (strcat "Cannot access Excel Workbooks: "
+                  (vl-catch-all-error-message result)))
+        (setq books (LT:unwrap result))
+      )
+      (if (and (not openerror) (not (vlax-objectp books)))
+        (setq openerror "Excel returned an empty Workbooks collection.")
+      )
+    )
+  )
+
+  ;; Reuse the current drawing's workbook when it is already open.
+  (if (not openerror)
+    (progn
+      (setq *LT_EXCEL_STAGE* "checking already-open workbooks")
+      (setq result
+        (vl-catch-all-apply 'LT:find-open-workbook (list books path)))
+      (if (vl-catch-all-error-p result)
+        (setq openerror
+          (strcat "Cannot inspect open Excel workbooks: "
+                  (vl-catch-all-error-message result)))
+        (setq wb result)
+      )
+    )
+  )
+
+  (if (not openerror)
+    (cond
+      (wb
+        (setq *LT_EXCEL_STAGE* "activating the drawing register")
+        (setq result
+          (vl-catch-all-apply 'vlax-invoke-method (list wb 'Activate)))
+        (if (vl-catch-all-error-p result)
+          (setq openerror
+            (strcat "Cannot activate the drawing register: "
+                    (vl-catch-all-error-message result)))
+          (setq newfile nil)
         )
-        (progn
-          ;; Existing file must be opened, never recreated or SaveAs'd.
-          (setq result (vl-catch-all-apply 'vlax-invoke-method (list books 'Open path)))
-          (if (vl-catch-all-error-p result)
+      )
+      ((not newfile)
+        (setq *LT_EXCEL_STAGE* "checking for a same-name open workbook")
+        (setq result
+          (vl-catch-all-apply 'LT:find-open-name-conflict (list books path)))
+        (if (vl-catch-all-error-p result)
+          (setq openerror
+            (strcat "Cannot check for duplicate workbook names: "
+                    (vl-catch-all-error-message result)))
+          (if result
+            (setq openerror
+              (if *LT_LAST_ERROR*
+                *LT_LAST_ERROR*
+                (strcat "A workbook named " (LT:filename-only path)
+                        " is already open but its path could not be confirmed. "
+                        "Close duplicate Excel windows and leave only the drawing register open, then run TAG again."))
+            )
             (progn
-              ;; Recheck in case Excel opened/activated it before returning an error.
-              (setq wb (LT:find-open-workbook books path))
-              (if wb
-                (setq newfile nil)
+              (setq *LT_EXCEL_STAGE* "opening the existing drawing register")
+              (setq result
+                (vl-catch-all-apply
+                  'vlax-invoke-method (list books 'Open path)))
+              (if (vl-catch-all-error-p result)
                 (setq openerror
-                  (strcat
-                    "The register file exists but Excel could not open it. It may be open in another Excel process, locked, read-only, or inaccessible: "
-                    path
+                  (strcat "Excel could not open the existing register: "
+                          (vl-catch-all-error-message result)
+                          " | " path))
+                (progn
+                  (setq wb (LT:unwrap result)
+                        *LT_EXCEL_MODE* "opened existing register workbook from AutoCAD")
+                  (if (not (vlax-objectp wb))
+                    (setq openerror "Excel opened the file but returned no workbook object.")
                   )
                 )
               )
             )
+          )
+        )
+      )
+      (T
+        (setq *LT_EXCEL_STAGE* "checking for a same-name workbook before creating a register")
+        (setq result
+          (vl-catch-all-apply 'LT:find-open-name-conflict (list books path)))
+        (if (vl-catch-all-error-p result)
+          (setq openerror
+            (strcat "Cannot check for duplicate workbook names: "
+                    (vl-catch-all-error-message result)))
+          (if result
+            (setq openerror
+              (strcat "Another open workbook already has the name "
+                      (LT:filename-only path)
+                      ". Close or rename that workbook, then run TAG again."))
             (progn
-              (setq wb (LT:unwrap result))
-              (setq *LT_EXCEL_MODE* "opened existing register workbook from AutoCAD")
+              (setq *LT_EXCEL_STAGE* "creating a new workbook")
+              (setq result
+                (vl-catch-all-apply 'vlax-invoke-method (list books 'Add)))
+              (if (vl-catch-all-error-p result)
+                (setq openerror
+                  (strcat "Excel could not create a workbook: "
+                          (vl-catch-all-error-message result)))
+                (progn
+                  (setq wb (LT:unwrap result)
+                        *LT_EXCEL_MODE* "created a new register workbook")
+                  (if (not (vlax-objectp wb))
+                    (setq openerror "Excel Add returned no workbook object.")
+                  )
+                )
+              )
             )
           )
         )
       )
     )
-    (T
-      ;; New file only: refuse to SaveAs if another workbook already uses the same filename.
-      (if (LT:find-open-name-conflict books path)
+  )
+
+  ;; Confirm that the workbook exposes a real worksheet collection and worksheet.
+  (if (and (not openerror) (not (vlax-objectp wb)))
+    (setq openerror "Excel did not provide a valid workbook object.")
+  )
+  (if (not openerror)
+    (progn
+      (setq *LT_EXCEL_STAGE* "getting the workbook's Worksheets collection")
+      (setq result
+        (vl-catch-all-apply 'vlax-get-property (list wb 'Worksheets)))
+      (if (vl-catch-all-error-p result)
         (setq openerror
-          (strcat
-            "Another open workbook already has the name "
-            (LT:filename-only path)
-            ". Close or rename that workbook, then run TAG again."
-          )
-        )
-        (progn
-          (setq wb (LT:unwrap (vlax-invoke-method books 'Add)))
-          (setq *LT_EXCEL_MODE* "created a new register workbook")
-        )
+          (strcat "Cannot access workbook Worksheets: "
+                  (vl-catch-all-error-message result)))
+        (setq sheets (LT:unwrap result))
+      )
+      (if (and (not openerror) (not (vlax-objectp sheets)))
+        (setq openerror "Excel returned an empty Worksheets collection.")
+      )
+    )
+  )
+  (if (not openerror)
+    (progn
+      (setq *LT_EXCEL_STAGE* "getting worksheet 1")
+      (setq result
+        (vl-catch-all-apply 'vlax-get-property (list sheets 'Item 1)))
+      (if (vl-catch-all-error-p result)
+        (setq openerror
+          (strcat "Cannot access worksheet 1: "
+                  (vl-catch-all-error-message result)))
+        (setq ws (LT:unwrap result))
+      )
+      (if (and (not openerror) (not (vlax-objectp ws)))
+        (setq openerror "Excel returned an empty first worksheet.")
       )
     )
   )
 
-  (if (or openerror (not wb))
+  ;; Initialise a new register only. An existing workbook is never overwritten.
+  (if (and (not openerror) newfile)
     (progn
-      (if (not openerror)
-        (setq openerror "Excel did not return a workbook object.")
+      (setq *LT_EXCEL_STAGE* "initialising the new asset register")
+      (vlax-put-property ws 'Name "Assets")
+      (LT:setcell ws 1 1 "Primary Asset Code")
+      (LT:setcell ws 1 2 "Primary Asset Number")
+      (LT:setcell ws 1 3 "Applied Asset Tag")
+      (LT:setcell ws 1 4 "Item Description")
+      (LT:setcell ws 1 5 "Location/PHX Skid")
+      (LT:setcell ws 1 6 "Manufacturer")
+      (LT:setcell ws 1 7 "Model")
+      (LT:setcell ws 1 8 "DN Size")
+      (LT:setcell ws 1 9 "PN Rating")
+      (LT:setcell ws 1 10 "Date of Commissioning")
+      (LT:setcell ws 1 11 "Drawing")
+      (LT:setcell ws 1 12 "Block Handle")
+      (LT:setcell ws 1 13 "Created At")
+      (setq *LT_EXCEL_STAGE* "saving the new asset register")
+      (setq result
+        (vl-catch-all-apply
+          'vlax-invoke-method
+          (list wb 'SaveAs path 51 "" "" :vlax-false :vlax-false 1 2 :vlax-false nil nil)))
+      (if (vl-catch-all-error-p result)
+        (setq openerror
+          (strcat "Excel could not save the new register: "
+                  (vl-catch-all-error-message result)))
       )
+    )
+  )
+
+  (if openerror
+    (progn
       (setq *LT_LAST_ERROR* openerror)
       nil
     )
-    (progn
-      (setq sheets (LT:unwrap (vlax-get-property wb 'Worksheets)))
-      (setq ws (LT:unwrap (vlax-get-property sheets 'Item 1)))
+    (list app wb ws)
+  )
+)
 
-      (if newfile
-        (progn
-          (vlax-put-property ws 'Name "Assets")
-          (LT:setcell ws 1 1 "Primary Asset Code")
-          (LT:setcell ws 1 2 "Primary Asset Number")
-          (LT:setcell ws 1 3 "Applied Asset Tag")
-          (LT:setcell ws 1 4 "Item Description")
-          (LT:setcell ws 1 5 "Location/PHX Skid")
-          (LT:setcell ws 1 6 "Manufacturer")
-          (LT:setcell ws 1 7 "Model")
-          (LT:setcell ws 1 8 "DN Size")
-          (LT:setcell ws 1 9 "PN Rating")
-          (LT:setcell ws 1 10 "Date of Commissioning")
-          (LT:setcell ws 1 11 "Drawing")
-          (LT:setcell ws 1 12 "Block Handle")
-          (LT:setcell ws 1 13 "Created At")
-          (vlax-invoke-method
-            wb
-            'SaveAs
-            path
-            51
-            ""
-            ""
-            :vlax-false
-            :vlax-false
-            1
-            2
-            :vlax-false
-            nil
-            nil
-          )
-        )
-      )
-      (list app wb ws)
+(defun LT:excel-open (path / result)
+  ;; Convert any unexpected COM error into a stage-specific diagnostic.
+  (setq *LT_EXCEL_STAGE* "starting Excel connection")
+  (setq result
+    (vl-catch-all-apply 'LT:excel-open-core (list path)))
+  (if (vl-catch-all-error-p result)
+    (progn
+      (setq *LT_LAST_ERROR*
+        (strcat "Excel connection failed while "
+                (if *LT_EXCEL_STAGE* *LT_EXCEL_STAGE* "opening the register")
+                ": "
+                (vl-catch-all-error-message result)))
+      nil
     )
+    result
   )
 )
 
@@ -1234,5 +1344,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.8.1 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
+(princ "\nLT Asset Tagger 0.8.2 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
 (princ)
