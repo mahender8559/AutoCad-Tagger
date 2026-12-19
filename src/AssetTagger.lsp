@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.8.3
+;; LT Asset Tagger - development version 0.8.4
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -522,15 +522,24 @@
   (setq *LT_EXCEL_STAGE* "connecting to the Excel application")
   (setq result
     (vl-catch-all-apply 'vlax-get-object (list "Excel.Application")))
-  (if (vl-catch-all-error-p result)
-    (setq result
-      (vl-catch-all-apply 'vlax-get-or-create-object (list "Excel.Application")))
+
+  ;; vlax-get-object returns NIL, not an error, when Excel is not running.
+  ;; In either case, fall back to get-or-create so Excel is started if needed.
+  (if (or (vl-catch-all-error-p result) (null result))
+    (progn
+      (setq *LT_EXCEL_STAGE* "starting or attaching to desktop Excel")
+      (setq result
+        (vl-catch-all-apply
+          'vlax-get-or-create-object (list "Excel.Application")))
+    )
   )
+
   (if (vl-catch-all-error-p result)
     (setq openerror
       (strcat "Cannot connect to desktop Excel: "
               (vl-catch-all-error-message result)))
-    (setq app (LT:unwrap result))
+    ;; Both ActiveX functions return a VLA-object directly; do not unwrap it.
+    (setq app result)
   )
   (if (and (not openerror) (not (LT:vla-object-p app)))
     (setq openerror "Excel.Application did not return a valid COM object.")
@@ -1365,5 +1374,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.8.3 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
+(princ "\nLT Asset Tagger 0.8.4 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
 (princ)
