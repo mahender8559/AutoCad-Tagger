@@ -46,3 +46,5 @@ Only mark a test as PASS after it has been run in Windows AutoCAD with Microsoft
 
 | Pending | Not provided | v0.8.6 visible DCL value picker | Selecting a metadata field opens a visible scrollable dialog with current unique Excel values; selected value is returned to TAG/TAGEDIT | Not run | NOT RUN | Reload v0.8.6, choose Location and verify values appear in the dialog rather than command-line history. Test Use selected, Use new text and Skip field. |
 | Pending | Not provided | v0.8.6 DCL fallback | If DCL cannot load, command-line picker remains available and tagging can continue | Not run | NOT RUN | Confirm fallback diagnostic is clear if dialog creation fails. |
+
+| Pending | Not provided | v0.8.7 DCL attribute compatibility | Dialog loads with a scrollable list; Use selected is the default action; list double-click commits the chosen value | Not run | NOT RUN | Corrected the DCL definition so `is_default` is used only on the button tile (not the list_box). The list_box uses `allow_accept` and callback reason code 4 for double-click selection. |
