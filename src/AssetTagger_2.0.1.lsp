@@ -530,6 +530,77 @@
   (princ)
 )
 
+(defun LT2:parse-csv-line (line / index length char field fields quoted)
+  ;; Parse one RFC-style CSV record, including quoted commas and doubled quotes.
+  ;; The legacy asset register stores one record per line.
+  (setq index 1
+        length (strlen line)
+        field ""
+        fields nil
+        quoted nil)
+  (while (<= index length)
+    (setq char (substr line index 1))
+    (cond
+      ((= char "\"")
+        (if (and quoted
+                 (< index length)
+                 (= (substr line (1+ index) 1) "\""))
+          (progn
+            (setq field (strcat field "\"")
+                  index (+ index 2)))
+          (progn
+            (setq quoted (not quoted)
+                  index (1+ index))))
+      )
+      ((and (= char ",") (not quoted))
+        (setq fields (append fields (list field))
+              field ""
+              index (1+ index)))
+      (T
+        (setq field (strcat field char)
+              index (1+ index)))
+    )
+  )
+  (append fields (list field))
+)
+
+(defun LT2:load-register-csv (path / fp line fields handle rows)
+  ;; Legacy register schema: Description..Commissioning in D:J and
+  ;; the original V3 block handle in column L (12th CSV field).
+  (setq fp (open path "r")
+        rows nil)
+  (if (not fp)
+    nil
+    (progn
+      (read-line fp) ; header row
+      (while (setq line (read-line fp))
+        (setq fields (LT2:parse-csv-line line))
+        (if (> (length fields) 11)
+          (progn
+            (setq handle (strcase (vl-string-trim " " (nth 11 fields))))
+            (if (and (/= handle "") (not (assoc handle rows)))
+              (setq rows
+                (cons
+                  (cons handle
+                    (list
+                      (nth 3 fields)
+                      (nth 4 fields)
+                      (nth 5 fields)
+                      (nth 6 fields)
+                      (nth 7 fields)
+                      (nth 8 fields)
+                      (nth 9 fields)))
+                  rows))
+            )
+          )
+        )
+      )
+      (close fp)
+      (reverse rows)
+    )
+  )
+)
+
 (defun LT2:world-ucs-p ()
   ;; TAGUPGRADE inserts replacement blocks using the active UCS. Require WCS
   ;; so stored WCS/OCS coordinates and rotations are not silently reinterpreted.
@@ -540,11 +611,13 @@
   )
 )
 
-(defun LT2:upgrade-one (ins / data attrs code number point sx sy sz rot normal newins)
+(defun LT2:upgrade-one (ins csvrows / data attrs code number point sx sy sz rot normal newins handle details tags idx details-ok)
   (setq data (entget ins)
         attrs (LT2:read-attributes ins)
         code (cdr (assoc "ASSETCODE" attrs))
         number (cdr (assoc "ASSETNO" attrs))
+        handle (strcase (if (assoc 5 data) (cdr (assoc 5 data)) ""))
+        details (if csvrows (cdr (assoc handle csvrows)) nil)
         point (trans (cdr (assoc 10 data)) ins 1)
         sx (if (assoc 41 data) (cdr (assoc 41 data)) 1.0)
         sy (if (assoc 42 data) (cdr (assoc 42 data)) 1.0)
@@ -568,15 +641,38 @@
         (LT2:insert-at point sx sy rot (strcase code) number))
       (if newins
         (progn
-          (entdel ins)
-          T)
+          (setq details-ok T)
+          (if details
+            (progn
+              (setq tags '("DESCRIPTION" "LOCATION" "MANUFACTURER" "MODEL" "DNSIZE" "PNRATING" "COMMISSIONING")
+                    idx 0)
+              (while (< idx 7)
+                (if (not (LT2:set-attribute-value newins (nth idx tags) (nth idx details)))
+                  (setq details-ok nil))
+                (setq idx (1+ idx))
+              )
+            )
+          )
+          (if details-ok
+            (progn
+              (if details
+                (setq *LT2_UPGRADE_IMPORTED* (1+ *LT2_UPGRADE_IMPORTED*))
+                (if csvrows
+                  (setq *LT2_UPGRADE_NO_MATCH* (1+ *LT2_UPGRADE_NO_MATCH*)))
+              )
+              (entdel ins)
+              T)
+            (progn
+              (entdel newins)
+              (princ "\nCould not populate the V4 properties; original V3 bubble retained.")
+              nil)))
         (progn
           (princ "\nCould not create the replacement V4 bubble; original retained.")
           nil)))
   )
 )
 
-(defun c:TAGUPGRADE (/ *error* olderr ss answer oldlayer oldattreq oldattdia i en data upgraded skipped)
+(defun c:TAGUPGRADE (/ *error* olderr ss answer oldlayer oldattreq oldattdia i en data upgraded skipped csvpath csvrows defaultcsv)
   (setq olderr *error*
         oldlayer (getvar "CLAYER")
         oldattreq (getvar "ATTREQ")
@@ -597,9 +693,23 @@
   (if (not ss)
     (princ "\nNo legacy LT_ASSET_BUBBLE_V3 bubbles selected.")
     (progn
-      (princ "\nThis upgrade preserves ASSETCODE and ASSETNO only.")
-      (princ "\nThe seven descriptive fields were stored in the old Excel register, not the V3 blocks.")
-      (princ "\nThe old Excel register is left untouched; V4 descriptive fields will start blank.")
+      (princ "\nThis upgrade preserves ASSETCODE and ASSETNO.")
+      (princ "\nOptional: save a copy of the legacy Excel register as CSV, then select it below.")
+      (princ "\nThe CSV is matched by the original block handle in column L; values D:J are copied into V4.")
+      (setq defaultcsv
+        (strcat (getvar "DWGPREFIX")
+                (vl-filename-base (getvar "DWGNAME"))
+                "_AssetRegister.csv"))
+      (setq csvpath
+        (getfiled "Select legacy asset register CSV (Cancel to skip metadata import)" defaultcsv "csv" 0))
+      (setq csvrows (if csvpath (LT2:load-register-csv csvpath) nil))
+      (if (and csvpath (null csvrows))
+        (princ "\nThe selected CSV could not be read or contained no rows with handles in column L; metadata import will be skipped.")
+      )
+      (if csvrows
+        (princ (strcat "\nLegacy CSV rows loaded: " (itoa (length csvrows))))
+        (princ "\nNo legacy CSV selected; V4 descriptive properties will start blank.")
+      )
       (initget "Yes No")
       (setq answer (getkword "\nConvert selected V3 bubbles to V4? [Yes/No] <No>: "))
       (if (= answer "Yes")
@@ -609,7 +719,9 @@
             (setq oldlayer (getvar "CLAYER")
                   oldattreq (getvar "ATTREQ")
                   oldattdia (getvar "ATTDIA")
-                  i 0 upgraded 0 skipped 0)
+                  i 0 upgraded 0 skipped 0
+                  *LT2_UPGRADE_IMPORTED* 0
+                  *LT2_UPGRADE_NO_MATCH* 0)
             (setvar "ATTREQ" 0)
             (setvar "ATTDIA" 0)
             (while (< i (sslength ss))
@@ -618,7 +730,7 @@
               (if (and data (= "INSERT" (cdr (assoc 0 data))))
                 (progn
                   (if (assoc 8 data) (setvar "CLAYER" (cdr (assoc 8 data))))
-                  (if (LT2:upgrade-one en)
+                  (if (LT2:upgrade-one en csvrows)
                     (setq upgraded (1+ upgraded))
                     (setq skipped (1+ skipped)))
                 )
@@ -629,7 +741,12 @@
             (if (numberp oldattreq) (setvar "ATTREQ" oldattreq))
             (if (numberp oldattdia) (setvar "ATTDIA" oldattdia))
             (princ (strcat "\nUpgrade complete. Converted: " (itoa upgraded) "; skipped: " (itoa skipped) "."))
-            (princ "\nFill the new descriptive attributes in Properties. Keep the old Excel workbook as a reference until verified.")
+            (if csvrows
+              (princ (strcat "\nLegacy metadata imported by handle: " (itoa *LT2_UPGRADE_IMPORTED*)
+                             "; no matching CSV handle: " (itoa *LT2_UPGRADE_NO_MATCH*) "."))
+              (princ "\nNo metadata was imported. Fill the descriptive attributes in Properties and keep the old Excel workbook as a reference.")
+            )
+            (princ "\nThe original XLSX workbook was not modified.")
           )
         )
         (princ "\nUpgrade cancelled; no blocks changed.")
