@@ -357,8 +357,8 @@ The `TAG` and `TAGEDIT` field selector now reads distinct values from the curren
 3. Choose a field, such as `DNSize`.
 4. AutoCAD prints the unique values already stored in that Excel column, numbered in first-seen order.
 5. Enter the number beside a value to reuse it.
-6. Enter `N` to type a new value.
-7. Press Enter at the value prompt to skip the field and return to the field selector.
+6. Enter `N` and then type a new value, or type the new text directly at the picker prompt.
+7. Press Enter at the picker prompt to skip the field and return to the field selector.
 8. Choose another field or press Enter / choose `Done` to finish field selection.
 
 Example:
@@ -372,7 +372,7 @@ Existing DN size values in this register:
   3) DN100
   4) DN125
 
-Enter list number to reuse, N for a new value, or Enter to skip: 3
+Enter list number to reuse, N for a new value, type a new value directly, or Enter to skip: 3
 ```
 
 The selected value is recorded as `DN100` without retyping it.
@@ -391,7 +391,7 @@ The selected value is recorded as `DN100` without retyping it.
 - The list is read from the current drawing's register, not from other project drawings.
 - The Excel displayed cell text is used, so formatted dates are presented as they appear in Excel.
 - New values are automatically available the next time the picker is used after the register has been saved.
-- If no previous value exists for a field, choose `N` and type the first value.
+- If no previous value exists for a field, choose `N` and type the first value, or type the first value directly at the picker prompt.
 - If a field is selected in `TAGEDIT` but Enter is pressed at the value prompt, that field is skipped and its existing Excel value is left unchanged.
 
 ### Tests for v0.8.0
