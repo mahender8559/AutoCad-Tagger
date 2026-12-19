@@ -937,6 +937,197 @@
   (princ)
 )
 
+(defun LT2:renumber-record (ins / attrs code number tag expected handle)
+  ;; Validate identity fields before any renumbering is attempted.
+  (setq attrs (LT2:read-attributes ins)
+        code (cdr (assoc "ASSETCODE" attrs))
+        number (cdr (assoc "ASSETNO" attrs))
+        tag (cdr (assoc "ASSETTAG" attrs))
+        handle (cdr (assoc 5 (entget ins))))
+  (if
+    (and
+      code
+      number
+      tag
+      handle
+      (/= code "")
+      (/= number "")
+      (> (atoi number) 0)
+      (not (wcmatch number "*[~0-9]*"))
+      (LT2:valid-code-p code)
+    )
+    (progn
+      (setq expected
+        (strcat "LT-" (strcase code) "-" (LT2:format-number (atoi number))))
+      (if (= (strcase tag) (strcase expected))
+        (list ins (strcase code) (atoi number) number tag handle)
+        nil
+      )
+    )
+    nil
+  )
+)
+
+(defun LT2:renumber-build-plan (records / codes rec code group indexes idx nextnum item newnum newnumstr newtag plan)
+  ;; Group by asset code, then sort each group's copied blocks by their
+  ;; original number. vl-sort-i preserves duplicate-number records as indices.
+  (setq codes nil
+        plan nil)
+  (foreach rec records
+    (setq code (cadr rec))
+    (if (not (member code codes))
+      (setq codes (append codes (list code)))
+    )
+  )
+  (foreach code codes
+    (setq group nil)
+    (foreach rec records
+      (if (= (cadr rec) code)
+        (setq group (append group (list rec)))
+      )
+    )
+    (setq indexes
+      (vl-sort-i
+        group
+        '(lambda (a b) (< (nth 2 a) (nth 2 b)))
+      )
+      nextnum (1+ (LT2:max-in-drawing code))
+    )
+    (foreach idx indexes
+      (setq item (nth idx group)
+            newnum nextnum
+            newnumstr (LT2:format-number newnum)
+            newtag (LT2:make-tag code newnum))
+      (setq plan
+        (append plan
+          (list
+            (list
+              (car item)       ; block reference ename
+              code
+              (nth 2 item)    ; old numeric number
+              (nth 3 item)    ; old number text
+              (nth 4 item)    ; old full tag
+              newnum
+              newnumstr
+              newtag
+              (nth 5 item)    ; handle
+            )
+          )
+        )
+      )
+      (setq nextnum (1+ nextnum))
+    )
+  )
+  plan
+)
+
+(defun LT2:renumber-apply-plan (plan / applied item ins ok rollback-item rollback-ok failed)
+  ;; If any attribute update fails, restore the current item and every
+  ;; previously updated item so the selection does not remain half-renumbered.
+  (setq applied nil
+        failed nil)
+  (while (and plan (not failed))
+    (setq item (car plan)
+          ins (car item)
+          ok (LT2:set-attribute-value ins "ASSETNO" (nth 6 item)))
+    (if ok
+      (setq ok (LT2:set-attribute-value ins "ASSETTAG" (nth 7 item)))
+    )
+    (if ok
+      (setq applied (cons item applied))
+      (progn
+        ;; Restore the current reference in case its first field changed.
+        (LT2:set-attribute-value ins "ASSETNO" (nth 3 item))
+        (LT2:set-attribute-value ins "ASSETTAG" (nth 4 item))
+        ;; Roll back all previously completed references.
+        (foreach rollback-item applied
+          (setq rollback-ok
+            (and
+              (LT2:set-attribute-value (car rollback-item) "ASSETNO" (nth 3 rollback-item))
+              (LT2:set-attribute-value (car rollback-item) "ASSETTAG" (nth 4 rollback-item))
+            )
+          )
+        )
+        (setq failed T)
+      )
+    )
+    (setq plan (cdr plan))
+  )
+  (not failed)
+)
+
+(defun c:TAGRENUMBER (/ *error* olderr ss i ins record records invalid plan answer item updated)
+  (setq olderr *error*)
+  (defun *error* (msg)
+    (if olderr (setq *error* olderr))
+    (if (and msg (not (wcmatch (strcase msg) "*CANCEL*,*QUIT*")))
+      (princ (strcat "\nTAGRENUMBER error: " msg)))
+    (princ)
+  )
+
+  (princ "\nSelect ONLY the copied V4 asset bubbles to renumber: ")
+  (setq ss (ssget '((0 . "INSERT") (2 . "LT_ASSET_BUBBLE_V4"))))
+  (cond
+    ((null ss)
+      (princ "\nNo V4 bubbles selected. Nothing changed."))
+    (T
+      (setq i 0
+            records nil
+            invalid nil)
+      (while (< i (sslength ss))
+        (setq ins (ssname ss i)
+              record (LT2:renumber-record ins))
+        (if record
+          (setq records (cons record records))
+          (setq invalid (cons ins invalid))
+        )
+        (setq i (1+ i))
+      )
+      (if invalid
+        (progn
+          (princ (strcat "\n" (itoa (length invalid))
+                         " selected bubble(s) have missing or inconsistent identity attributes."))
+          (princ "\nNo changes were made. Run TAGCHECK and correct the selected bubbles first.")
+        )
+        (progn
+          (setq records (reverse records)
+                plan (LT2:renumber-build-plan records))
+          (princ (strcat "\nCopied V4 bubbles selected: " (itoa (length plan))))
+          (princ "\nProposed new tags (ordered by asset code and previous number):")
+          (foreach item plan
+            (princ
+              (strcat
+                "\n  LT-" (cadr item) "-" (nth 3 item)
+                "  ->  " (nth 7 item)
+              )
+            )
+          )
+          (princ "\nOnly ASSETNO and ASSETTAG will be changed.")
+          (initget "Yes No")
+          (setq answer (getkword "\nApply these new numbers? [Yes/No] <No>: "))
+          (if (= answer "Yes")
+            (if (LT2:renumber-apply-plan plan)
+              (progn
+                (setq updated (length plan))
+                (princ (strcat "\nSuccessfully renumbered " (itoa updated) " copied asset bubble(s)."))
+                (princ "\nAll other attributes were retained.")
+                (princ "\nRun TAGCHECK to verify the drawing.")
+              )
+              (progn
+                (princ "\nAn attribute update failed. Rollback was attempted for the entire selection.")
+                (princ "\nRun TAGCHECK and inspect the selected bubbles before continuing.")
+              )
+            )
+            (princ "\nRenumbering cancelled. No changes were made.")
+          )
+        )
+      )
+    )
+  )
+  (if olderr (setq *error* olderr))
+  (princ)
+)
+
 (defun c:TAGEDIT ()
   (princ "\nV2 uses the native Properties palette for asset editing.")
   (princ "\nSelect an LT asset bubble and edit its Attributes values in Properties.")
@@ -1108,5 +1299,5 @@
   (princ)
 )
 
-(princ "\nLT Asset Tagger 2.0.1 loaded. Commands: TAG, TAGEDIT, TAGUPGRADE, TAGSCALE, TAGRESCALE, TAGCHECK, TAGCODESETUP, TAGSYNC, TAGEXPORTSETUP, TAGEXPORT.")
+(princ "\nLT Asset Tagger 2.0.1 loaded. Commands: TAG, TAGEDIT, TAGUPGRADE, TAGRENUMBER, TAGSCALE, TAGRESCALE, TAGCHECK, TAGCODESETUP, TAGSYNC, TAGEXPORTSETUP, TAGEXPORT.")
 (princ)
