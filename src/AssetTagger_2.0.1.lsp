@@ -315,8 +315,9 @@
   (strcat *LT2_PREFIX* "-" code "-" (LT2:format-number number))
 )
 
-(defun LT2:insert-at (pt sx sy rotation code number / ins data ok)
+(defun LT2:insert-at (pt sx sy rotation code number description / ins data ok)
   ;; ATTREQ=0 inserts all ten attributes from their defaults without prompting.
+  ;; Description is filled from the configured code library when a match exists.
   (command "_.-INSERT" *LT2_BLOCK* pt sx sy (angtos rotation 0 8))
   (setq ins (entlast)
         data (if ins (entget ins) nil))
@@ -329,7 +330,9 @@
           (LT2:set-attribute-value ins "ASSETCODE" code)
           (LT2:set-attribute-value ins "ASSETNO" number)
           (LT2:set-attribute-value ins "ASSETTAG"
-            (strcat *LT2_PREFIX* "-" (strcase code) "-" number))))
+            (strcat *LT2_PREFIX* "-" (strcase code) "-" number))
+          (LT2:set-attribute-value ins "DESCRIPTION"
+            (if (= (type description) 'STR) description ""))))
       (if ok ins (progn (entdel ins) nil))
     )
     nil
@@ -501,8 +504,8 @@
   (princ)
 )
 
-(defun c:TAG (/ *error* olderr code bubblescale nextnum tag point ins
-                oldlayer oldattreq oldattdia made)
+(defun c:TAG (/ *error* olderr code bubblescale nextnum tag point ins description
+                codepath codelibrary oldlayer oldattreq oldattdia made)
   (setq olderr *error*
         oldlayer (getvar "CLAYER")
         oldattreq (getvar "ATTREQ")
@@ -528,16 +531,32 @@
     ((not (LT2:ensure-block))
       (princ (strcat "\n" *LT2_LAST_ERROR*)))
     (T
-      (setq bubblescale (LT2:get-number-setting "BUBBLE_SCALE" 1.0)
+      (setq codepath (LT2:get-code-library-path)
+            codelibrary (if (and codepath (findfile codepath))
+                          (LT2:load-code-library codepath)
+                          nil)
+            description (if codelibrary (LT2:code-description code codelibrary) nil)
+            bubblescale (LT2:get-number-setting "BUBBLE_SCALE" 1.0)
             nextnum (1+ (LT2:max-in-drawing code))
             tag (LT2:make-tag code nextnum))
+      (cond
+        ((null codepath)
+          (princ "\nAsset code library not configured. Run TAGCODESETUP to enable automatic descriptions."))
+        ((not (findfile codepath))
+          (princ "\nConfigured asset code library file is missing. Run TAGCODESETUP to select it again."))
+        ((null codelibrary)
+          (princ "\nNo valid rows found in the asset code library. Description will be blank."))
+        ((null description)
+          (princ (strcat "\nCode " code " is not in the library. Description will be blank.")))
+        (T
+          (princ (strcat "\nDescription from library: " description))))
       (setq point (getpoint (strcat "\nInsertion point for " tag ": ")))
       (if point
         (progn
           (setvar "ATTREQ" 0)
           (setvar "ATTDIA" 0)
           (setvar "CLAYER" *LT2_LAYER*)
-          (setq ins (LT2:insert-at point bubblescale bubblescale 0.0 code (LT2:format-number nextnum)))
+          (setq ins (LT2:insert-at point bubblescale bubblescale 0.0 code (LT2:format-number nextnum) description))
           (if ins
             (progn
               (setq made T)
@@ -627,6 +646,129 @@
   )
 )
 
+(defun LT2:load-code-library (path / fp line fields code description rows duplicates)
+  ;; Two-column CSV: Code,Description. Read fresh each time so external edits
+  ;; are immediately available to the next TAG or TAGSYNC command.
+  ;; Duplicate codes are ignored after the first valid occurrence.
+  (setq fp (open path "r")
+        rows nil
+        duplicates 0)
+  (if (not fp)
+    nil
+    (progn
+      (read-line fp) ; header row
+      (while (setq line (read-line fp))
+        (setq fields (LT2:parse-csv-line line))
+        (if (>= (length fields) 2)
+          (progn
+            (setq code (strcase (vl-string-trim " " (nth 0 fields)))
+                  description (vl-string-trim " " (nth 1 fields)))
+            (if (and (/= code "")
+                     (/= description "")
+                     (LT2:valid-code-p code))
+              (if (assoc code rows)
+                (setq duplicates (1+ duplicates))
+                (setq rows (cons (cons code description) rows))
+              )
+            )
+          )
+        )
+      )
+      (close fp)
+      (setq *LT2_CODE_LIBRARY_DUPLICATES* duplicates)
+      (reverse rows)
+    )
+  )
+)
+
+(defun LT2:get-code-library-path ()
+  (LT2:get-string-setting "CODE_LIBRARY_CSV")
+)
+
+(defun LT2:code-description (code rows)
+  (cdr (assoc (strcase code) rows))
+)
+
+(defun c:TAGCODESETUP (/ current path entries saved)
+  (setq current (LT2:get-code-library-path))
+  (setq path
+    (getfiled
+      "Select Asset Code Library CSV"
+      (if current current "AssetCodeLibrary.csv")
+      "csv"
+      0))
+  (cond
+    ((null path)
+      (princ "\nAsset code library selection cancelled."))
+    ((not (findfile path))
+      (princ "\nThe selected asset code library file does not exist."))
+    (T
+      (setq entries (LT2:load-code-library path))
+      (if (null entries)
+        (princ "\nNo valid code/description rows were found. Expected columns: Code,Description.")
+        (progn
+          (setq saved (LT2:set-string-setting "CODE_LIBRARY_CSV" path))
+          (if saved
+            (progn
+              (princ (strcat "\nAsset code library saved in this DWG: " path))
+              (princ (strcat "\nValid code descriptions loaded: " (itoa (length entries))))
+              (if (> *LT2_CODE_LIBRARY_DUPLICATES* 0)
+                (princ (strcat "\nDuplicate codes ignored (first row used): "
+                               (itoa *LT2_CODE_LIBRARY_DUPLICATES*))))
+            )
+            (princ "\nCould not save the asset code library path in this DWG.")
+          )
+        )
+      )
+    )
+  )
+  (princ)
+)
+
+(defun c:TAGSYNC (/ path rows ss answer i en attrs code description updated missing failed)
+  ;; Explicitly refresh DESCRIPTION on selected V4 bubbles only.
+  ;; No other attributes are changed, and the user confirms before writing.
+  (setq path (LT2:get-code-library-path))
+  (cond
+    ((or (null path) (not (findfile path)))
+      (princ "\nNo valid code library is configured. Run TAGCODESETUP first."))
+    ((null (setq rows (LT2:load-code-library path)))
+      (princ "\nThe configured code library has no valid rows. Check its Code,Description columns."))
+    ((not (setq ss (ssget '((0 . "INSERT") (2 . "LT_ASSET_BUBBLE_V4")))))
+      (princ "\nNo V4 asset bubbles selected."))
+    (T
+      (princ "\nTAGSYNC will overwrite DESCRIPTION only for selected bubbles whose code is in the CSV.")
+      (initget "Yes No")
+      (setq answer (getkword "\nContinue? [Yes/No] <No>: "))
+      (if (= answer "Yes")
+        (progn
+          (setq i 0 updated 0 missing 0 failed 0)
+          (while (< i (sslength ss))
+            (setq en (ssname ss i)
+                  attrs (LT2:read-attributes en)
+                  code (cdr (assoc "ASSETCODE" attrs))
+                  description (if code (LT2:code-description code rows) nil))
+            (cond
+              ((null description)
+                (setq missing (1+ missing)))
+              ((LT2:set-attribute-value en "DESCRIPTION" description)
+                (setq updated (1+ updated)))
+              (T
+                (setq failed (1+ failed)))
+            )
+            (setq i (1+ i))
+          )
+          (princ (strcat "\nDescriptions updated: " (itoa updated)))
+          (princ (strcat "\nCodes missing from library: " (itoa missing)))
+          (princ (strcat "\nAttribute update failures: " (itoa failed)))
+        )
+        (princ "\nTAGSYNC cancelled. No attributes were changed.")
+      )
+    )
+  )
+  (princ)
+)
+
 (defun LT2:world-ucs-p ()
   ;; TAGUPGRADE inserts replacement blocks using the active UCS. Require WCS
   ;; so stored WCS/OCS coordinates and rotations are not silently reinterpreted.
@@ -667,7 +809,7 @@
       nil)
     (T
       (setq newins
-        (LT2:insert-at point sx sy rot (strcase code) number))
+        (LT2:insert-at point sx sy rot (strcase code) number nil))
       (if newins
         (progn
           (setq details-ok T)
@@ -960,5 +1102,5 @@
   (princ)
 )
 
-(princ "\nLT Asset Tagger 2.0.1 loaded. Commands: TAG, TAGEDIT, TAGUPGRADE, TAGSCALE, TAGRESCALE, TAGCHECK, TAGEXPORTSETUP, TAGEXPORT.")
+(princ "\nLT Asset Tagger 2.0.1 loaded. Commands: TAG, TAGEDIT, TAGUPGRADE, TAGSCALE, TAGRESCALE, TAGCHECK, TAGCODESETUP, TAGSYNC, TAGEXPORTSETUP, TAGEXPORT.")
 (princ)
