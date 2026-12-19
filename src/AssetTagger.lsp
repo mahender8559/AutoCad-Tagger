@@ -1,4 +1,4 @@
-;; LT Asset Tagger - development version 0.8.6
+;; LT Asset Tagger - development version 0.8.7
 ;; Command: TAG
 ;; Format: LT-<CODE>-<NNN>
 ;; Per-DWG workbook: <DWGNAME>_AssetRegister.xlsx
@@ -968,7 +968,7 @@
               "  : column {"
               "    : text { key = \"field_name\"; label = \"Choose a value\"; }"
               "    : text { key = \"hint\"; label = \"Select a value from the list, or enter a new value below.\"; }"
-              "    : list_box { key = \"choices\"; width = 64; height = 14; fixed_width = true; fixed_height = true; allow_accept = true; is_default = true; }"
+              "    : list_box { key = \"choices\"; width = 64; height = 14; fixed_width = true; fixed_height = true; allow_accept = true; }"
               "    : edit_box { key = \"newval\"; label = \"New value:\"; edit_width = 58; }"
               "    spacer;"
               "    : row {"
@@ -1536,5 +1536,5 @@
   (princ (strcat "\nAsset tags found in attributed blocks: " (itoa cnt)))
   (princ)
 )
-(princ "\nLT Asset Tagger 0.8.6 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
+(princ "\nLT Asset Tagger 0.8.7 loaded. Commands: TAG, TAGEDIT, TAGSCALE, TAGRESCALE, TAGCHECK.")
 (princ)
