@@ -958,7 +958,7 @@
     )
     (progn
       (setq expected
-        (strcat "LT-" (strcase code) "-" (LT2:format-number (atoi number))))
+        (strcat *LT2_PREFIX* "-" (strcase code) "-" (LT2:format-number (atoi number))))
       (if (= (strcase tag) (strcase expected))
         (list ins (strcase code) (atoi number) number tag handle)
         nil
@@ -1021,6 +1021,14 @@
   plan
 )
 
+(defun LT2:safe-set-attribute (ins tag value / result)
+  (setq result
+    (vl-catch-all-apply
+      'LT2:set-attribute-value
+      (list ins tag value)))
+  (and (not (vl-catch-all-error-p result)) result)
+)
+
 (defun LT2:renumber-apply-plan (plan / applied item ins ok rollback-item rollback-ok failed)
   ;; If any attribute update fails, restore the current item and every
   ;; previously updated item so the selection does not remain half-renumbered.
@@ -1029,22 +1037,22 @@
   (while (and plan (not failed))
     (setq item (car plan)
           ins (car item)
-          ok (LT2:set-attribute-value ins "ASSETNO" (nth 6 item)))
+          ok (LT2:safe-set-attribute ins "ASSETNO" (nth 6 item)))
     (if ok
-      (setq ok (LT2:set-attribute-value ins "ASSETTAG" (nth 7 item)))
+      (setq ok (LT2:safe-set-attribute ins "ASSETTAG" (nth 7 item)))
     )
     (if ok
       (setq applied (cons item applied))
       (progn
         ;; Restore the current reference in case its first field changed.
-        (LT2:set-attribute-value ins "ASSETNO" (nth 3 item))
-        (LT2:set-attribute-value ins "ASSETTAG" (nth 4 item))
+        (LT2:safe-set-attribute ins "ASSETNO" (nth 3 item))
+        (LT2:safe-set-attribute ins "ASSETTAG" (nth 4 item))
         ;; Roll back all previously completed references.
         (foreach rollback-item applied
           (setq rollback-ok
             (and
-              (LT2:set-attribute-value (car rollback-item) "ASSETNO" (nth 3 rollback-item))
-              (LT2:set-attribute-value (car rollback-item) "ASSETTAG" (nth 4 rollback-item))
+              (LT2:safe-set-attribute (car rollback-item) "ASSETNO" (nth 3 rollback-item))
+              (LT2:safe-set-attribute (car rollback-item) "ASSETTAG" (nth 4 rollback-item))
             )
           )
         )
@@ -1097,7 +1105,7 @@
           (foreach item plan
             (princ
               (strcat
-                "\n  LT-" (cadr item) "-" (nth 3 item)
+                "\n  " *LT2_PREFIX* "-" (cadr item) "-" (nth 3 item)
                 "  ->  " (nth 7 item)
               )
             )
