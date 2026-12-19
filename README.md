@@ -16,6 +16,8 @@ AutoLISP tools for creating P&ID asset bubbles and storing asset metadata direct
 - `TAGCHECK` — report legacy bubbles, duplicate tags and missing descriptive fields.
 - `TAGEXPORTSETUP` — associate a saved AutoCAD Data Extraction template with the current DWG.
 - `TAGEXPORT` — run the saved Data Extraction template and export an XLSX asset register.
+- `TAGCODESETUP` — associate an editable `Code,Description` CSV library with the current DWG.
+- `TAGSYNC` — explicitly update Description on selected V4 bubbles from the current code library.
 
 ### v2.0.1 block and data structure
 
@@ -25,6 +27,10 @@ AutoLISP tools for creating P&ID asset bubbles and storing asset metadata direct
 - The seven descriptive attributes are block-reference values. Different bubble instances can hold different data.
 - The data is stored in the DWG and is retained when the drawing is saved and reopened.
 - Excel is used only as an export target through AutoCAD's Data Extraction command.
+
+### Asset code description library
+
+The optional [AssetCodeLibrary.csv](templates/AssetCodeLibrary.csv) contains code-to-description defaults. Run `TAGCODESETUP` once per DWG to select the CSV. `TAG` reads the current CSV each time and pre-populates DESCRIPTION for a matching code. The file can be edited in Excel or a text editor; changes are picked up on the next `TAG` without reloading the LISP. Unknown codes still create a bubble with a blank Description, which can be entered in Properties. Existing bubbles are never silently overwritten; run `TAGSYNC`, select bubbles, and confirm to update only their DESCRIPTION attributes from the library.
 
 ### Excel export
 
@@ -43,10 +49,11 @@ The previous Excel-connected workflow is retained in [src/AssetTagger.lsp](src/A
 - [v2.0.1 AutoLISP source](src/AssetTagger_2.0.1.lsp)
 - [v2.0.1 installation and export guide](docs/V2.0.1_INSTALLATION.md)
 - [v2.0.1 test plan](docs/V2.0.1_TEST_PLAN.md)
+- [Asset code description library CSV](templates/AssetCodeLibrary.csv)
 - [v0.9.5 legacy AutoLISP source](src/AssetTagger.lsp)
 - [v0.9.5 installation guide](docs/INSTALLATION.md)
 - [Test log](docs/TEST_LOG.md)
 
 ## Development status
 
-**v2.0.1 source has been created and statically checked for balanced parentheses and terminated strings. It has not been run inside AutoCAD.** Follow the test plan on a copy of a drawing before using it on production P&IDs.
+**v2.0.1 source has been created and statically checked for balanced parentheses and terminated strings. The user has confirmed that V4 hidden attributes are visible in Properties and persist after closing/reopening the DWG. The code-library commands still require runtime testing.** Follow the test plan on a copy of a drawing before using it on production P&IDs.
