@@ -79,3 +79,6 @@ Only mark a test as PASS after it has been run in Windows AutoCAD with Microsoft
 
 
 | 2026-12-21 | Not provided | TAGRENUMBER duplicate-source guard | Added drawing-wide duplicate detection by ASSETCODE + ASSETNO; unique/source tags are rejected before preview or modification | Source updated; not run in AutoCAD | PENDING | Selecting both source and copy still makes both eligible because AutoCAD does not identify which reference was created by COPY; user must select only copied references. |
+
+
+| 2026-12-21 | Not provided | Lowest-free-number sequence | Replaced highest+1 numbering with per-code used-number scan across attributed blocks and compatible text; lowest deleted gaps can be reused by TAG and TAGRENUMBER | Source updated; not run in AutoCAD | PENDING | TAGRENUMBER excludes confirmed selected duplicates from the reserved-number pool, preserves numbers used by unselected assets and selected unique tags, and leaves selected non-duplicates unchanged. |
