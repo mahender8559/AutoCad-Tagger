@@ -937,8 +937,42 @@
   (princ)
 )
 
-(defun LT2:renumber-record (ins / attrs code number tag expected handle)
-  ;; Validate identity fields before any renumbering is attempted.
+(defun LT2:count-matching-tag (target-ins code number / ss i en attrs other-code other-number matches)
+  ;; A selected bubble is eligible only when another attributed block in the
+  ;; DWG already has the same code and numeric asset number.
+  (setq matches 0)
+  (if (setq ss (ssget "_X" '((0 . "INSERT") (66 . 1))))
+    (progn
+      (setq i 0)
+      (while (< i (sslength ss))
+        (setq en (ssname ss i))
+        (if (not (eq en target-ins))
+          (progn
+            (setq attrs (LT2:read-attributes en)
+                  other-code (cdr (assoc "ASSETCODE" attrs))
+                  other-number (cdr (assoc "ASSETNO" attrs)))
+            (if
+              (and
+                other-code
+                other-number
+                (/= other-code "")
+                (/= other-number "")
+                (= (strcase other-code) (strcase code))
+                (= (atoi other-number) number)
+              )
+              (setq matches (1+ matches))
+            )
+          )
+        )
+        (setq i (1+ i))
+      )
+    )
+  )
+  matches
+)
+
+(defun LT2:renumber-record (ins / attrs code number tag expected handle duplicates)
+  ;; Validate identity fields, then verify this is a duplicated tag from COPY.
   (setq attrs (LT2:read-attributes ins)
         code (cdr (assoc "ASSETCODE" attrs))
         number (cdr (assoc "ASSETNO" attrs))
@@ -960,7 +994,10 @@
       (setq expected
         (strcat *LT2_PREFIX* "-" (strcase code) "-" (LT2:format-number (atoi number))))
       (if (= (strcase tag) (strcase expected))
-        (list ins (strcase code) (atoi number) number tag handle)
+        (progn
+          (setq duplicates (LT2:count-matching-tag ins code (atoi number)))
+          (list ins (strcase code) (atoi number) number tag handle duplicates)
+        )
         nil
       )
     )
@@ -1064,7 +1101,7 @@
   (not failed)
 )
 
-(defun c:TAGRENUMBER (/ *error* olderr ss i ins record records invalid plan answer item updated)
+(defun c:TAGRENUMBER (/ *error* olderr ss i ins record records invalid notduplicates plan answer item updated)
   (setq olderr *error*)
   (defun *error* (msg)
     (if olderr (setq *error* olderr))
@@ -1081,26 +1118,43 @@
     (T
       (setq i 0
             records nil
-            invalid nil)
+            invalid nil
+            notduplicates nil)
       (while (< i (sslength ss))
         (setq ins (ssname ss i)
               record (LT2:renumber-record ins))
-        (if record
-          (setq records (cons record records))
-          (setq invalid (cons ins invalid))
+        (cond
+          ((null record)
+            (setq invalid (cons ins invalid)))
+          ((= (nth 6 record) 0)
+            (setq notduplicates (cons record notduplicates)))
+          (T
+            (setq records (cons record records)))
         )
         (setq i (1+ i))
       )
-      (if invalid
-        (progn
+      (cond
+        (invalid
           (princ (strcat "\n" (itoa (length invalid))
                          " selected bubble(s) have missing or inconsistent identity attributes."))
-          (princ "\nNo changes were made. Run TAGCHECK and correct the selected bubbles first.")
-        )
-        (progn
+          (princ "\nNo changes were made. Run TAGCHECK and correct the selected bubbles first."))
+        (notduplicates
+          (princ (strcat "\n" (itoa (length notduplicates))
+                         " selected bubble(s) do not have a matching duplicate elsewhere in the drawing."))
+          (foreach record notduplicates
+            (princ
+              (strcat
+                "\n  Not a confirmed copy: "
+                *LT2_PREFIX* "-" (cadr record) "-" (nth 3 record)
+                " (no other bubble has the same code and number)."
+              )
+            )
+          )
+          (princ "\nNo changes were made. Use COPY first, then select only the copied bubbles."))
+        (T
           (setq records (reverse records)
                 plan (LT2:renumber-build-plan records))
-          (princ (strcat "\nCopied V4 bubbles selected: " (itoa (length plan))))
+          (princ (strcat "\nConfirmed duplicate V4 bubbles selected: " (itoa (length plan))))
           (princ "\nProposed new tags (grouped by code, in previous-number order):")
           (foreach item plan
             (princ
@@ -1110,6 +1164,7 @@
               )
             )
           )
+          (princ "\nEach selected tag was verified against at least one matching tag elsewhere in the DWG.")
           (princ "\nOnly ASSETNO and ASSETTAG will be changed.")
           (initget "Yes No")
           (setq answer (getkword "\nApply these new numbers? [Yes/No] <No>: "))
