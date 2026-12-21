@@ -8,7 +8,7 @@ AutoLISP tools for creating P&ID asset bubbles and storing asset metadata direct
 
 ### v2.0.1 commands
 
-- `TAG` — create a circular asset bubble. Prompts only for the asset code and insertion point; the next number is calculated from the drawing.
+- `TAG` — create a circular asset bubble. Prompts only for the asset code and insertion point; assigns the lowest unused positive number for that code in the current DWG and reuses deleted gaps.
 - `TAGEDIT` — displays the native Properties-palette editing instructions; AutoCAD's `EATTEDIT` is also available.
 - `TAGUPGRADE` — convert selected legacy V3 bubbles to V4, preserving code/number and optionally importing the seven descriptive values from a CSV copy of the legacy register by block handle.
 - `TAGRENUMBER` — after using AutoCAD `COPY`, select only the copied V4 bubbles to assign fresh per-code numbers while retaining all other metadata.
@@ -31,7 +31,7 @@ AutoLISP tools for creating P&ID asset bubbles and storing asset metadata direct
 
 ### Copying a repeated substation or equipment group
 
-Use AutoCAD's normal `COPY` command to duplicate the complete geometry and tags. Then run `TAGRENUMBER` and select only the copied V4 asset bubbles. The command first verifies that every selected code/number pair already exists on another attributed block in the drawing; unique/source tags are rejected without changes. The command previews proposed tags, assigns numbers above the highest number already present for each asset code, and changes only `ASSETNO` and `ASSETTAG`. It sorts copied items by their previous number within each code. Original bubbles and all descriptive metadata remain unchanged, provided they are not included in the renumber selection.
+Use AutoCAD's normal `COPY` command to duplicate the complete geometry and tags. Then run `TAGRENUMBER` and select only the copied V4 asset bubbles. The command first verifies duplicate code/number pairs in the DWG. Confirmed duplicates are previewed and assigned the lowest available numbers for their asset codes. Selected unique tags are left unchanged, and only `ASSETNO` and `ASSETTAG` are changed on confirmed duplicates. It sorts copied items by their previous number within each code. Original bubbles and all descriptive metadata remain unchanged. Deleted gaps can be reused; selected tags that are already unique are retained as-is.
 
 ### Asset code description library
 
