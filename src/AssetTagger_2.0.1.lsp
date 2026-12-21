@@ -245,18 +245,23 @@
   )
 )
 
-(defun LT2:max-in-drawing (code / ss i en data value mx attrs acode anum oldtag)
-  ;; DWG is the only numbering source. Existing V3 and older attributed tags
-  ;; are included so a transition does not restart numbering.
-  (setq mx 0)
+(defun LT2:used-numbers-in-drawing (code excluded / ss i en data value used attrs acode anum oldtag n)
+  ;; Return all positive numbers currently assigned to this code.
+  ;; Text/MTEXT identifiers and attributed INSERTs (including legacy V3) count.
+  ;; EXCLUDED is a list of block references being renumbered; their old numbers
+  ;; are treated as freed while the new identifiers are calculated.
+  (setq used nil)
   (if (setq ss (ssget "_X" '((0 . "TEXT,MTEXT"))))
     (progn
       (setq i 0)
       (while (< i (sslength ss))
         (setq en (ssname ss i)
               data (entget en)
-              value (cdr (assoc 1 data)))
-        (setq mx (max mx (LT2:tag-number value code)))
+              value (cdr (assoc 1 data))
+              n (LT2:tag-number value code))
+        (if (and (> n 0) (not (member n used)))
+          (setq used (cons n used))
+        )
         (setq i (1+ i))
       )
     )
@@ -265,22 +270,49 @@
     (progn
       (setq i 0)
       (while (< i (sslength ss))
-        (setq en (ssname ss i)
-              attrs (LT2:read-attributes en)
-              acode (cdr (assoc "ASSETCODE" attrs))
-              anum (cdr (assoc "ASSETNO" attrs))
-              oldtag (cdr (assoc "ASSETTAG" attrs)))
-        (if oldtag
-          (setq mx (max mx (LT2:tag-number oldtag code)))
-        )
-        (if (and acode anum (= (strcase acode) (strcase code)))
-          (setq mx (max mx (atoi anum)))
+        (setq en (ssname ss i))
+        (if (not (member en excluded))
+          (progn
+            (setq attrs (LT2:read-attributes en)
+                  acode (cdr (assoc "ASSETCODE" attrs))
+                  anum (cdr (assoc "ASSETNO" attrs))
+                  oldtag (cdr (assoc "ASSETTAG" attrs)))
+            (if oldtag
+              (progn
+                (setq n (LT2:tag-number oldtag code))
+                (if (and (> n 0) (not (member n used)))
+                  (setq used (cons n used))
+                )
+              )
+            )
+            (if
+              (and
+                acode
+                anum
+                (= (strcase acode) (strcase code))
+                (/= anum "")
+                (not (wcmatch anum "*[~0-9]*"))
+                (> (atoi anum) 0)
+                (not (member (atoi anum) used))
+              )
+              (setq used (cons (atoi anum) used))
+            )
+          )
         )
         (setq i (1+ i))
       )
     )
   )
-  mx
+  used
+)
+
+(defun LT2:first-free-number (used / number)
+  ;; Reuse the lowest available positive number for this drawing/code.
+  (setq number 1)
+  (while (member number used)
+    (setq number (1+ number))
+  )
+  number
 )
 
 (defun LT2:valid-code-p (code / index char codepoint valid)
@@ -537,7 +569,7 @@
                           nil)
             description (if codelibrary (LT2:code-description code codelibrary) nil)
             bubblescale (LT2:get-number-setting "BUBBLE_SCALE" 1.0)
-            nextnum (1+ (LT2:max-in-drawing code))
+            nextnum (LT2:first-free-number (LT2:used-numbers-in-drawing code nil))
             tag (LT2:make-tag code nextnum))
       (cond
         ((null codepath)
@@ -1005,11 +1037,13 @@
   )
 )
 
-(defun LT2:renumber-build-plan (records / codes rec code group indexes idx nextnum item newnum newnumstr newtag plan)
-  ;; Group by asset code, then sort each group's copied blocks by their
-  ;; original number. vl-sort-i preserves duplicate-number records as indices.
+(defun LT2:renumber-build-plan (records / codes rec code group indexes idx nextnum item newnum newnumstr newtag plan used selected)
+  ;; Selected copies are excluded from the used-number pool because their
+  ;; old identifiers are being released. Unselected originals and all other
+  ;; in-drawing records remain reserved. This permits reuse of deleted gaps.
   (setq codes nil
-        plan nil)
+        plan nil
+        selected (mapcar 'car records))
   (foreach rec records
     (setq code (cadr rec))
     (if (not (member code codes))
@@ -1017,7 +1051,8 @@
     )
   )
   (foreach code codes
-    (setq group nil)
+    (setq group nil
+          used (LT2:used-numbers-in-drawing code selected))
     (foreach rec records
       (if (= (cadr rec) code)
         (setq group (append group (list rec)))
@@ -1028,13 +1063,14 @@
         group
         '(lambda (a b) (< (nth 2 a) (nth 2 b)))
       )
-      nextnum (1+ (LT2:max-in-drawing code))
     )
     (foreach idx indexes
       (setq item (nth idx group)
+            nextnum (LT2:first-free-number used)
             newnum nextnum
             newnumstr (LT2:format-number newnum)
             newtag (LT2:make-tag code newnum))
+      (setq used (cons newnum used))
       (setq plan
         (append plan
           (list
@@ -1052,7 +1088,6 @@
           )
         )
       )
-      (setq nextnum (1+ nextnum))
     )
   )
   plan
