@@ -1173,23 +1173,17 @@
           (princ (strcat "\n" (itoa (length invalid))
                          " selected bubble(s) have missing or inconsistent identity attributes."))
           (princ "\nNo changes were made. Run TAGCHECK and correct the selected bubbles first."))
-        (notduplicates
-          (princ (strcat "\n" (itoa (length notduplicates))
-                         " selected bubble(s) do not have a matching duplicate elsewhere in the drawing."))
-          (foreach record notduplicates
-            (princ
-              (strcat
-                "\n  Not a confirmed copy: "
-                *LT2_PREFIX* "-" (cadr record) "-" (nth 3 record)
-                " (no other bubble has the same code and number)."
-              )
-            )
-          )
-          (princ "\nNo changes were made. Use COPY first, then select only the copied bubbles."))
+        ((null records)
+          (princ (strcat "\nNone of the " (itoa (length notduplicates))
+                         " selected bubble(s) has a duplicate code/number pair elsewhere in the drawing."))
+          (princ "\nNo changes were made. Unique tags are left untouched."))
         (T
           (setq records (reverse records)
                 plan (LT2:renumber-build-plan records))
-          (princ (strcat "\nConfirmed duplicate V4 bubbles selected: " (itoa (length plan))))
+          (princ (strcat "\nConfirmed duplicate V4 bubbles to renumber: " (itoa (length plan))))
+          (if notduplicates
+            (princ (strcat "\nSelected unique tag(s) left unchanged: " (itoa (length notduplicates))))
+          )
           (princ "\nProposed new tags (grouped by code, in previous-number order):")
           (foreach item plan
             (princ
@@ -1199,8 +1193,8 @@
               )
             )
           )
-          (princ "\nEach selected tag was verified against at least one matching tag elsewhere in the DWG.")
-          (princ "\nOnly ASSETNO and ASSETTAG will be changed.")
+          (princ "\nEach renumbered tag was verified against at least one matching tag elsewhere in the DWG.")
+          (princ "\nOnly ASSETNO and ASSETTAG will be changed on the confirmed duplicates.")
           (initget "Yes No")
           (setq answer (getkword "\nApply these new numbers? [Yes/No] <No>: "))
           (if (= answer "Yes")
@@ -1208,6 +1202,9 @@
               (progn
                 (setq updated (length plan))
                 (princ (strcat "\nSuccessfully renumbered " (itoa updated) " copied asset bubble(s)."))
+                (if notduplicates
+                  (princ (strcat "\nUnique selected tags left unchanged: " (itoa (length notduplicates))))
+                )
                 (princ "\nAll other attributes were retained.")
                 (princ "\nRun TAGCHECK to verify the drawing.")
               )
