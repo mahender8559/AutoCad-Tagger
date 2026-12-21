@@ -31,7 +31,7 @@ AutoLISP tools for creating P&ID asset bubbles and storing asset metadata direct
 
 ### Copying a repeated substation or equipment group
 
-Use AutoCAD's normal `COPY` command to duplicate the complete geometry and tags. Then run `TAGRENUMBER` and select only the copied V4 asset bubbles. The command previews proposed tags, assigns numbers above the highest number already present for each asset code, and changes only `ASSETNO` and `ASSETTAG`. It sorts copied items by their previous number within each code. Original bubbles and all descriptive metadata remain unchanged, provided they are not included in the renumber selection.
+Use AutoCAD's normal `COPY` command to duplicate the complete geometry and tags. Then run `TAGRENUMBER` and select only the copied V4 asset bubbles. The command first verifies that every selected code/number pair already exists on another attributed block in the drawing; unique/source tags are rejected without changes. The command previews proposed tags, assigns numbers above the highest number already present for each asset code, and changes only `ASSETNO` and `ASSETTAG`. It sorts copied items by their previous number within each code. Original bubbles and all descriptive metadata remain unchanged, provided they are not included in the renumber selection.
 
 ### Asset code description library
 
