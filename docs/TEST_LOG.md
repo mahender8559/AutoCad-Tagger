@@ -76,3 +76,6 @@ Only mark a test as PASS after it has been run in Windows AutoCAD with Microsoft
 
 
 | 2026-12-20 | Not provided | v2.0.1 copied-tag renumbering | Added TAGRENUMBER with selection filtering, per-code next numbering, original-number ordering, preview/confirmation, identity validation and rollback attempt | Source updated; not run in AutoCAD | PENDING | Changes only ASSETNO and ASSETTAG on explicitly selected V4 blocks. Requires user to select only the copied blocks after normal COPY. |
+
+
+| 2026-12-21 | Not provided | TAGRENUMBER duplicate-source guard | Added drawing-wide duplicate detection by ASSETCODE + ASSETNO; unique/source tags are rejected before preview or modification | Source updated; not run in AutoCAD | PENDING | Selecting both source and copy still makes both eligible because AutoCAD does not identify which reference was created by COPY; user must select only copied references. |
