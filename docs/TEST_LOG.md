@@ -1,6 +1,6 @@
 # Test log
 
-Only mark a test as PASS after it has been run in Windows AutoCAD with Microsoft Excel desktop.
+Only mark a test as PASS after it has been run in desktop AutoCAD. Excel is not required for v2.0.1 tests unless a test explicitly covers the legacy v0.9.5 workflow.
 
 | Date | AutoCAD version | Test | Expected | Actual | Status | Notes |
 |---|---|---|---|---|---|---|
