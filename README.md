@@ -12,7 +12,7 @@ AutoLISP tools for creating P&ID asset bubbles and storing asset metadata direct
 - `TAGEDIT` — displays the native Properties-palette editing instructions; AutoCAD's `EATTEDIT` is also available.
 - `TAGUPGRADE` — convert selected legacy V3 bubbles to V4, preserving code/number and optionally importing the seven descriptive values from a CSV copy of the legacy register by block handle.
 - `TAGRENUMBER` — after using AutoCAD `COPY`, select only the copied V4 bubbles to assign fresh per-code numbers while retaining all other metadata.
-- `TAGSCALE` — set the default bubble scale stored in the DWG.
+- `TAGSCALE` — set and verify the drawing-wide default bubble scale for future `TAG` inserts; it does not resize existing bubbles.
 - `TAGRESCALE` — resize selected V3 or V4 bubbles relative to their current size.
 - `TAGCHECK` — report legacy bubbles, duplicate tags and missing descriptive fields.
 - `TAGSELECT` — select V3/V4 asset bubbles by any stored attribute, with multiple exact-match filters combined using AND.
