@@ -82,3 +82,5 @@ Only mark a test as PASS after it has been run in Windows AutoCAD with Microsoft
 
 
 | 2026-12-21 | Not provided | Lowest-free-number sequence | Replaced highest+1 numbering with per-code used-number scan across attributed blocks and compatible text; lowest deleted gaps can be reused by TAG and TAGRENUMBER | Source updated; not run in AutoCAD | PENDING | TAGRENUMBER excludes confirmed selected duplicates from the reserved-number pool, preserves numbers used by unselected assets and selected unique tags, and leaves selected non-duplicates unchanged. |
+
+| 2026-12-23 | Not provided | v2.0.1 TAGSELECT multi-attribute selection | Select V3/V4 asset blocks by any of the ten stored attributes, optionally combining multiple exact, case-insensitive filters; selection remains active on the current layout | Source updated and statically checked; not run in AutoCAD | PENDING | Filters use AND logic. Press Enter at a value prompt to match blank values. Runtime verification is required for selection highlighting and subsequent command interoperability. |
