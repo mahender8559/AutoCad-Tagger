@@ -15,6 +15,7 @@ AutoLISP tools for creating P&ID asset bubbles and storing asset metadata direct
 - `TAGSCALE` — set the default bubble scale stored in the DWG.
 - `TAGRESCALE` — resize selected V3 or V4 bubbles relative to their current size.
 - `TAGCHECK` — report legacy bubbles, duplicate tags and missing descriptive fields.
+- `TAGSELECT` — select V3/V4 asset bubbles by any stored attribute, with multiple exact-match filters combined using AND.
 - `TAGEXPORTSETUP` — associate a saved AutoCAD Data Extraction template with the current DWG.
 - `TAGEXPORT` — run the saved Data Extraction template and export an XLSX asset register.
 - `TAGCODESETUP` — associate an editable `Code,Description` CSV library with the current DWG.
@@ -32,6 +33,18 @@ AutoLISP tools for creating P&ID asset bubbles and storing asset metadata direct
 ### Copying a repeated substation or equipment group
 
 Use AutoCAD's normal `COPY` command to duplicate the complete geometry and tags. Then run `TAGRENUMBER` and select only the copied V4 asset bubbles. The command first verifies duplicate code/number pairs in the DWG. Confirmed duplicates are previewed and assigned the lowest available numbers for their asset codes. Selected unique tags are left unchanged, and only `ASSETNO` and `ASSETTAG` are changed on confirmed duplicates. It sorts copied items by their previous number within each code. Original bubbles and all descriptive metadata remain unchanged. Deleted gaps can be reused; selected tags that are already unique are retained as-is.
+
+### Filter and select asset bubbles
+
+Run `TAGSELECT` to select matching block references in the active layout. You can filter by any stored attribute:
+
+- Asset Code (`ASSETCODE`)
+- Asset Number (`ASSETNO`)
+- Full Asset Tag (`ASSETTAG`)
+- Description, Location / PHX Skid, Manufacturer, Model
+- DN Size, PN Rating, Commissioning
+
+Add more than one filter to narrow the results; all filters must match (AND logic). Matching is exact and case-insensitive. Press Enter at a value prompt to search for blank values. When you finish adding filters, press Enter or choose Done at the next field prompt. Matching V3/V4 block references remain selected so you can immediately run another AutoCAD command. The command only searches the current layout; metadata fields absent from legacy V3 blocks are treated as blank.
 
 ### Asset code description library
 
