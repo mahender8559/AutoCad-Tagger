@@ -408,30 +408,79 @@
   )
 )
 
-(defun LT2:set-number-setting (key value / dict entry xrec data)
+(defun LT2:set-number-setting (key value / dict entry oldxrec newxrec removed added check)
+  ;; Replace the dictionary-owned XRecord rather than relying on entmod to
+  ;; change an existing dictionary entry. Verify the value by reading it back.
   (setq dict (LT2:settings-dict))
   (if (not dict)
     nil
     (progn
-      (setq entry (dictsearch dict key))
-      (if entry
-        (progn
-          (setq xrec (cdr (assoc -1 entry))
-                data (entget xrec))
-          (if (assoc 40 data)
-            (setq data (subst (cons 40 value) (assoc 40 data) data))
-            (setq data (append data (list (cons 40 value))))
+      (setq entry (dictsearch dict key)
+            newxrec
+              (entmakex
+                (list '(0 . "XRECORD")
+                      '(100 . "AcDbXrecord")
+                      '(280 . 1)
+                      (cons 40 (+ value 0.0)))))
+      (if (not newxrec)
+        nil
+        (if entry
+          (progn
+            (setq oldxrec (cdr (assoc -1 entry))
+                  removed (dictremove dict key))
+            (if removed
+              (progn
+                (setq added (dictadd dict key newxrec))
+                (if added
+                  (progn
+                    (setq check (LT2:get-number-setting key nil))
+                    (if (and (numberp check) (equal check value 1e-8))
+                      (progn
+                        (entdel removed)
+                        T
+                      )
+                      (progn
+                        (dictremove dict key)
+                        (dictadd dict key removed)
+                        (entdel newxrec)
+                        nil
+                      )
+                    )
+                  )
+                  (progn
+                    ;; Restore the previous record if adding the new one fails.
+                    (dictadd dict key removed)
+                    (entdel newxrec)
+                    nil
+                  )
+                )
+              )
+              (progn
+                (entdel newxrec)
+                nil
+              )
+            )
           )
-          (if (entmod data) T nil)
-        )
-        (progn
-          (setq xrec
-            (entmakex
-              (list '(0 . "XRECORD")
-                    '(100 . "AcDbXrecord")
-                    '(280 . 1)
-                    (cons 40 value))))
-          (if (and xrec (dictadd dict key xrec)) T nil)
+          (progn
+            (setq added (dictadd dict key newxrec))
+            (if added
+              (progn
+                (setq check (LT2:get-number-setting key nil))
+                (if (and (numberp check) (equal check value 1e-8))
+                  T
+                  (progn
+                    (dictremove dict key)
+                    (entdel newxrec)
+                    nil
+                  )
+                )
+              )
+              (progn
+                (entdel newxrec)
+                nil
+              )
+            )
+          )
         )
       )
     )
@@ -498,8 +547,10 @@
     (T
       (setq saved (LT2:set-number-setting "BUBBLE_SCALE" requested))
       (if saved
-        (princ (strcat "\nDefault bubble scale saved in this DWG: " (rtos requested 2 3)))
-        (princ "\nCould not save the scale setting in this DWG.")))
+        (progn
+          (setq current (LT2:get-number-setting "BUBBLE_SCALE" 1.0))
+          (princ (strcat "\nVerified default bubble scale for new tags: " (rtos current 2 3))))
+        (princ "\nScale setting was not saved or failed read-back verification. The previous value was restored where possible.")))
   )
   (princ)
 )
