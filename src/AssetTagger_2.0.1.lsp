@@ -1,7 +1,7 @@
 ;; LT Asset Tagger - version 2.0.1
 ;; DWG-first asset records using native block attributes.
-;; Commands: TAG, TAGEDIT, TAGUPGRADE, TAGSCALE, TAGRESCALE,
-;;           TAGCHECK, TAGEXPORTSETUP, TAGEXPORT
+;; Commands: TAG, TAGEDIT, TAGUPGRADE, TAGRENUMBER, TAGSELECT,
+;;           TAGSCALE, TAGRESCALE, TAGCHECK, TAGEXPORTSETUP, TAGEXPORT
 ;; Requires AutoCAD for Windows with Visual LISP / ActiveX support.
 ;; Excel is NOT required for tagging or editing. Data Extraction creates XLSX exports.
 
@@ -1230,6 +1230,128 @@
   (princ)
 )
 
+(defun LT2:tagselect-match-p (attrs filters / item actual expected ok)
+  ;; All supplied filters must match (logical AND). Missing attributes count as blank.
+  (setq ok T)
+  (foreach item filters
+    (setq actual (cdr (assoc (car item) attrs))
+          expected (cdr item)
+          actual (if actual (vl-string-trim " " actual) ""))
+    (if (/= (strcase actual) (strcase expected))
+      (setq ok nil)
+    )
+  )
+  ok
+)
+
+(defun c:TAGSELECT (/ choice done tag label value filters ss matches i en attrs count blocknames)
+  ;; Build a multi-attribute filter, then select matching V4/V3 block references
+  ;; on the current layout. sssetfirst applies the resulting pickset to AutoCAD.
+  (setq filters nil
+        done nil
+        count 0
+        blocknames (strcat *LT2_BLOCK* "," *LT2_LEGACY_BLOCK*))
+  (princ "\nTAGSELECT - choose one or more attribute filters.")
+  (princ "\nFilters are combined with AND; values are exact and case-insensitive.")
+  (princ "\nPress Enter or choose Done when the filter is complete.")
+  (while (not done)
+    (initget "Code Number Tag Description Location Manufacturer Model DNSize PNRating Commissioning Done")
+    (setq choice
+      (getkword
+        "\nFilter by [Code/Number/Tag/Description/Location/Manufacturer/Model/DNSize/PNRating/Commissioning/Done] <Done>: "))
+    (if (or (null choice) (= (strcase choice) "DONE"))
+      (setq done T)
+      (progn
+        (setq tag
+          (cond
+            ((= (strcase choice) "CODE") "ASSETCODE")
+            ((= (strcase choice) "NUMBER") "ASSETNO")
+            ((= (strcase choice) "TAG") "ASSETTAG")
+            ((= (strcase choice) "DESCRIPTION") "DESCRIPTION")
+            ((= (strcase choice) "LOCATION") "LOCATION")
+            ((= (strcase choice) "MANUFACTURER") "MANUFACTURER")
+            ((= (strcase choice) "MODEL") "MODEL")
+            ((= (strcase choice) "DNSIZE") "DNSIZE")
+            ((= (strcase choice) "PNRATING") "PNRATING")
+            ((= (strcase choice) "COMMISSIONING") "COMMISSIONING")
+          )
+          label
+          (cond
+            ((= (strcase choice) "CODE") "Asset Code")
+            ((= (strcase choice) "NUMBER") "Asset Number")
+            ((= (strcase choice) "TAG") "Full Asset Tag")
+            ((= (strcase choice) "DESCRIPTION") "Description")
+            ((= (strcase choice) "LOCATION") "Location / PHX Skid")
+            ((= (strcase choice) "MANUFACTURER") "Manufacturer")
+            ((= (strcase choice) "MODEL") "Model")
+            ((= (strcase choice) "DNSIZE") "DN Size")
+            ((= (strcase choice) "PNRATING") "PN Rating")
+            ((= (strcase choice) "COMMISSIONING") "Commissioning")
+          )
+        )
+        (if (assoc tag filters)
+          (princ (strcat "\n" label " is already in the filter. Choose another field or Done."))
+          (progn
+            (setq value
+              (vl-string-trim
+                " "
+                (getstring T
+                  (strcat "\nEnter exact " label " value (Enter searches for blank): "))))
+            (setq filters (append filters (list (cons tag value))))
+            (princ
+              (strcat "\nAdded filter: " label " = "
+                      (if (= value "") "<blank>" value)))
+          )
+        )
+      )
+    )
+  )
+  (if filters
+    (progn
+      ;; sssetfirst only selects entities from the active layout; filter 410
+      ;; prevents references on other layouts from entering the pickset.
+      (setq ss
+        (ssget "_X"
+          (list
+            '(0 . "INSERT")
+            (cons 2 blocknames)
+            (cons 410 (getvar "CTAB"))))
+        matches (ssadd)
+        i 0
+        count 0)
+      (if ss
+        (while (< i (sslength ss))
+          (setq en (ssname ss i)
+                attrs (LT2:read-attributes en))
+          (if (LT2:tagselect-match-p attrs filters)
+            (progn
+              (ssadd en matches)
+              (setq count (1+ count))
+            )
+          )
+          (setq i (1+ i))
+        )
+      )
+      (if (> count 0)
+        (progn
+          (sssetfirst nil matches)
+          (princ (strcat "\nTAGSELECT: " (itoa count)
+                         " matching asset bubble(s) selected on layout "
+                         (getvar "CTAB") "."))
+          (princ "\nThe matching blocks remain selected for the next AutoCAD command.")
+        )
+        (progn
+          (sssetfirst nil nil)
+          (princ "\nTAGSELECT: no matching asset bubbles found on the current layout.")
+          (princ "\nThe previous selection has been cleared.")
+        )
+      )
+    )
+    (princ "\nTAGSELECT cancelled: no filter was entered.")
+  )
+  (princ)
+)
+
 (defun c:TAGCHECK (/ ss i en data attrs code number tag expected tagvalue seen duplicates legacy
                      missing fields item value assets complete)
   (setq ss (ssget "_X" '((0 . "INSERT") (2 . "LT_ASSET_BUBBLE_V4,LT_ASSET_BUBBLE_V3")))
@@ -1394,5 +1516,5 @@
   (princ)
 )
 
-(princ "\nLT Asset Tagger 2.0.1 loaded. Commands: TAG, TAGEDIT, TAGUPGRADE, TAGRENUMBER, TAGSCALE, TAGRESCALE, TAGCHECK, TAGCODESETUP, TAGSYNC, TAGEXPORTSETUP, TAGEXPORT.")
+(princ "\nLT Asset Tagger 2.0.1 loaded. Commands: TAG, TAGEDIT, TAGUPGRADE, TAGRENUMBER, TAGSELECT, TAGSCALE, TAGRESCALE, TAGCHECK, TAGCODESETUP, TAGSYNC, TAGEXPORTSETUP, TAGEXPORT.")
 (princ)
