@@ -902,7 +902,30 @@
   )
 )
 
-(defun LT2:upgrade-one (ins csvrows / data attrs code number point sx sy sz rot normal newins handle details tags idx details-ok blockname from-v4)
+(defun LT2:set-insert-point-wcs (ins target-wcs / data oldpoint target-ocs newdata changed actual-wcs)
+  ;; INSERT group 10 is stored in the reference's OCS. Convert the requested
+  ;; WCS point back to that OCS before entmod, then verify the result in WCS.
+  (setq data (entget ins)
+        oldpoint (assoc 10 data))
+  (if (and data oldpoint target-wcs)
+    (progn
+      (setq target-ocs (trans target-wcs 0 ins)
+            newdata (subst (cons 10 target-ocs) oldpoint data)
+            changed (entmod newdata))
+      (if changed
+        (progn
+          (entupd ins)
+          (setq actual-wcs (trans (cdr (assoc 10 (entget ins))) ins 0))
+          (and actual-wcs (< (distance target-wcs actual-wcs) 1e-7))
+        )
+        nil
+      )
+    )
+    nil
+  )
+)
+
+(defun LT2:upgrade-one (ins csvrows / data attrs code number point point-wcs sx sy sz rot normal newins handle details tags idx details-ok blockname from-v4 position-ok)
   (setq data (entget ins)
         attrs (LT2:read-attributes ins)
         blockname (strcase (cdr (assoc 2 data)))
@@ -910,7 +933,10 @@
         code (cdr (assoc "ASSETCODE" attrs))
         number (cdr (assoc "ASSETNO" attrs))
         handle (strcase (if (assoc 5 data) (cdr (assoc 5 data)) ""))
-        point (trans (cdr (assoc 10 data)) ins 1)
+        ;; Capture the old reference insertion point in WCS, then supply it
+        ;; to -INSERT in the current UCS. Do not infer a visual offset.
+        point-wcs (trans (cdr (assoc 10 data)) ins 0)
+        point (trans point-wcs 0 1)
         sx (if (assoc 41 data) (cdr (assoc 41 data)) 1.0)
         sy (if (assoc 42 data) (cdr (assoc 42 data)) 1.0)
         sz (if (assoc 43 data) (cdr (assoc 43 data)) 1.0)
@@ -946,6 +972,20 @@
       ;; Deliberately use 1:1 so the new 15-unit radius yields a 30-unit diameter.
       (setq newins
         (LT2:insert-at point 1.0 1.0 rot (strcase code) number nil))
+      (if newins
+        (progn
+          ;; Verify/correct the new INSERT's actual WCS insertion point before
+          ;; transferring metadata or deleting the source reference.
+          (setq position-ok (LT2:set-insert-point-wcs newins point-wcs))
+          (if (not position-ok)
+            (progn
+              (entdel newins)
+              (setq newins nil)
+              (princ "\\nReplacement insertion point did not match the source; original bubble retained.")
+            )
+          )
+        )
+      )
       (if newins
         (progn
           (setq details-ok T)
