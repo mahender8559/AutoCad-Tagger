@@ -24,7 +24,7 @@ AutoLISP tools for creating P&ID asset bubbles and storing asset metadata direct
 ### v2.0.1 block and data structure
 
 - Current block: `LT_ASSET_BUBBLE_V5`; layer: `ASSET-TAGS`.
-- Visible bubble layout: fixed `LT` prefix on the top row, editable `ASSETCODE) in the middle, and editable `ASSETNO) on the bottom row, all centered inside the circle.
+- Visible bubble layout: fixed `LT` prefix on the top row, editable `ASSETCODE` in the middle, and editable `ASSETNO` on the bottom row, all centered inside the circle.
 - V5 outside diameter is 30 drawing units at 1:1 (30 mm when the DWG uses millimetres).
 - Invisible, editable attributes: `ASSETTAG` (the full `LT-CODE-NNN` identifier), `DESCRIPTION`, `LOCATION`, `MANUFACTURER`, `MODEL`, `DNSIZE`, `PNRATING`, and `COMMISSIONING`.
 - The seven descriptive attributes are block-reference values. Different bubble instances can hold different data.
@@ -46,7 +46,7 @@ Run `TAGSELECT` to select matching block references in the active layout. You ca
 - Description, Location / PHX Skid, Manufacturer, Model
 - DN Size, PN Rating, Commissioning
 
-Add more than one filter to narrow the results; all filters must match (AND logic). Matching is exact and case-insensitive. Press Enter at a value prompt to search for blank values. When you finish adding filters, press Enter or choose Done at the next field prompt. Matching V3/V4 block references remain selected so you can immediately run another AutoCAD command. The command only searches the current layout; metadata fields absent from legacy V3 blocks are treated as blank.
+Add more than one filter to narrow the results; all filters must match (AND logic). Matching is exact and case-insensitive. Press Enter at a value prompt to search for blank values. When you finish adding filters, press Enter or choose Done at the next field prompt. Matching V3/V4/V5 block references remain selected so you can immediately run another AutoCAD command. The command only searches the current layout; metadata fields absent from legacy V3 blocks are treated as blank.
 
 ### V5 layout and migrating existing bubbles
 
