@@ -104,19 +104,25 @@
   )
 )
 
-(defun LT2:block-has-required-attributes (/ btr item data tags required ok tag)
+(defun LT2:block-has-required-attributes (/ btr item data tags required ok tag prefix-found)
   (setq btr (tblobjname "BLOCK" *LT2_BLOCK*)
         tags nil
         required (append '("ASSETCODE" "ASSETNO" "ASSETTAG")
                          (mapcar 'car *LT2_METADATA_FIELDS*))
-        ok T)
+        ok T
+        prefix-found nil)
   (if btr
     (progn
       (setq item (entnext btr))
       (while (and item (/= "ENDBLK" (cdr (assoc 0 (entget item)))))
         (setq data (entget item))
-        (if (= "ATTDEF" (cdr (assoc 0 data)))
-          (setq tags (cons (strcase (cdr (assoc 2 data))) tags))
+        (cond
+          ((= "ATTDEF" (cdr (assoc 0 data)))
+            (setq tags (cons (strcase (cdr (assoc 2 data))) tags)))
+          ((and (= "TEXT" (cdr (assoc 0 data)))
+                (= (strcase (if (assoc 1 data) (cdr (assoc 1 data)) ""))
+                   (strcase *LT2_PREFIX*)))
+            (setq prefix-found T))
         )
         (setq item (entnext item))
       )
@@ -126,7 +132,7 @@
     )
     (setq ok nil)
   )
-  ok
+  (and ok prefix-found)
 )
 
 (defun LT2:ensure-block (/ r ok field)
@@ -843,7 +849,7 @@
 )
 
 (defun c:TAGSYNC (/ path rows ss answer i en attrs code description updated missing failed)
-  ;; Explicitly refresh DESCRIPTION on selected V4 bubbles only.
+  ;; Explicitly refresh DESCRIPTION on selected V4/V5 bubbles only.
   ;; No other attributes are changed, and the user confirms before writing.
   (setq path (LT2:get-code-library-path))
   (cond
@@ -852,7 +858,7 @@
     ((null (setq rows (LT2:load-code-library path)))
       (princ "\nThe configured code library has no valid rows. Check its Code,Description columns."))
     ((not (setq ss (ssget '((0 . "INSERT") (2 . "LT_ASSET_BUBBLE_V5,LT_ASSET_BUBBLE_V4")))))
-      (princ "\nNo V4 asset bubbles selected."))
+      (princ "\nNo V4/V5 asset bubbles selected."))
     (T
       (princ "\nTAGSYNC will overwrite DESCRIPTION only for selected bubbles whose code is in the CSV.")
       (initget "Yes No")
@@ -1261,7 +1267,7 @@
   (setq ss (ssget '((0 . "INSERT") (2 . "LT_ASSET_BUBBLE_V5,LT_ASSET_BUBBLE_V4"))))
   (cond
     ((null ss)
-      (princ "\nNo V4 bubbles selected. Nothing changed."))
+      (princ "\nNo V4/V5 bubbles selected. Nothing changed."))
     (T
       (setq i 0
             records nil
@@ -1292,7 +1298,7 @@
         (T
           (setq records (reverse records)
                 plan (LT2:renumber-build-plan records))
-          (princ (strcat "\nConfirmed duplicate V4 bubbles to renumber: " (itoa (length plan))))
+          (princ (strcat "\nConfirmed duplicate V4/V5 bubbles to renumber: " (itoa (length plan))))
           (if notduplicates
             (princ (strcat "\nSelected unique tag(s) left unchanged: " (itoa (length notduplicates))))
           )
@@ -1357,7 +1363,7 @@
 )
 
 (defun c:TAGSELECT (/ choice done tag label value filters ss matches i en attrs count blocknames)
-  ;; Build a multi-attribute filter, then select matching V4/V3 block references
+  ;; Build a multi-attribute filter, then select matching V3/V4/V5 block references
   ;; on the current layout. sssetfirst applies the resulting pickset to AutoCAD.
   (setq filters nil
         done nil
