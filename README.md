@@ -15,6 +15,7 @@ AutoLISP tools for creating P&ID asset bubbles and storing asset metadata direct
 - `TAGSCALE` — set and verify the drawing-wide default bubble scale for future `TAG` inserts; it does not resize existing bubbles.
 - `TAGRESCALE` — resize selected V3, V4 or V5 bubbles relative to their current size.
 - `TAGLINEWEIGHT` — set the explicit 0.13 mm lineweight on V3/V4/V5 block definitions, their references and attached attributes throughout the DWG.
+- `TAGFORMAT` — apply ACISOTS (`isocp.shx`) text style, 6 mm height, 10 mm row spacing and 0.13 mm lineweight to the V5 definition, then synchronize existing V5 attributes.
 - `TAGCHECK` — report V3 legacy bubbles, V4 previous-layout bubbles, duplicate tags and missing descriptive fields.
 - `TAGSELECT` — select V3/V4/V5 asset bubbles by any stored attribute, with multiple exact-match filters combined using AND.
 - `TAGEXPORTSETUP` — associate a saved AutoCAD Data Extraction template with the current DWG.
@@ -28,6 +29,7 @@ AutoLISP tools for creating P&ID asset bubbles and storing asset metadata direct
 - Visible bubble layout: fixed `LT` prefix on the top row, editable `ASSETCODE` in the middle, and editable `ASSETNO` on the bottom row, all centered inside the circle.
 - V5 outside diameter is 30 drawing units at 1:1 (30 mm when the DWG uses millimetres).
 - All visible V5 geometry and visible/hidden attribute entities use explicit 0.13 mm lineweight (DXF group 370 = 13), rather than ByLayer/default.
+- Visible V5 text uses `ACISOTS` / `isocp.shx`, 6 mm entity height, centered alignment, and row baselines at +10, 0 and -10 drawing units.
 - Invisible, editable attributes: `ASSETTAG` (the full `LT-CODE-NNN` identifier), `DESCRIPTION`, `LOCATION`, `MANUFACTURER`, `MODEL`, `DNSIZE`, `PNRATING`, and `COMMISSIONING`.
 - The seven descriptive attributes are block-reference values. Different bubble instances can hold different data.
 - The data is stored in the DWG and is retained when the drawing is saved and reopened.
