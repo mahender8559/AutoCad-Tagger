@@ -14,6 +14,7 @@ AutoLISP tools for creating P&ID asset bubbles and storing asset metadata direct
 - `TAGRENUMBER` — after using AutoCAD `COPY`, select only the copied V4/V5 bubbles to assign fresh per-code numbers while retaining all other metadata.
 - `TAGSCALE` — set and verify the drawing-wide default bubble scale for future `TAG` inserts; it does not resize existing bubbles.
 - `TAGRESCALE` — resize selected V3, V4 or V5 bubbles relative to their current size.
+- `TAGLINEWEIGHT` — set the explicit 0.13 mm lineweight on V3/V4/V5 block definitions, their references and attached attributes throughout the DWG.
 - `TAGCHECK` — report V3 legacy bubbles, V4 previous-layout bubbles, duplicate tags and missing descriptive fields.
 - `TAGSELECT` — select V3/V4/V5 asset bubbles by any stored attribute, with multiple exact-match filters combined using AND.
 - `TAGEXPORTSETUP` — associate a saved AutoCAD Data Extraction template with the current DWG.
@@ -26,6 +27,7 @@ AutoLISP tools for creating P&ID asset bubbles and storing asset metadata direct
 - Current block: `LT_ASSET_BUBBLE_V5`; layer: `ASSET-TAGS`.
 - Visible bubble layout: fixed `LT` prefix on the top row, editable `ASSETCODE` in the middle, and editable `ASSETNO` on the bottom row, all centered inside the circle.
 - V5 outside diameter is 30 drawing units at 1:1 (30 mm when the DWG uses millimetres).
+- All visible V5 geometry and visible/hidden attribute entities use explicit 0.13 mm lineweight (DXF group 370 = 13), rather than ByLayer/default.
 - Invisible, editable attributes: `ASSETTAG` (the full `LT-CODE-NNN` identifier), `DESCRIPTION`, `LOCATION`, `MANUFACTURER`, `MODEL`, `DNSIZE`, `PNRATING`, and `COMMISSIONING`.
 - The seven descriptive attributes are block-reference values. Different bubble instances can hold different data.
 - The data is stored in the DWG and is retained when the drawing is saved and reopened.
@@ -47,6 +49,10 @@ Run `TAGSELECT` to select matching block references in the active layout. You ca
 - DN Size, PN Rating, Commissioning
 
 Add more than one filter to narrow the results; all filters must match (AND logic). Matching is exact and case-insensitive. Press Enter at a value prompt to search for blank values. When you finish adding filters, press Enter or choose Done at the next field prompt. Matching V3/V4/V5 block references remain selected so you can immediately run another AutoCAD command. The command only searches the current layout; metadata fields absent from legacy V3 blocks are treated as blank.
+
+### Lineweight
+
+The asset bubble uses explicit 0.13 mm lineweight for the circle, fixed LT text, attribute definitions, block references and attached attribute references. After loading the updated LISP in an existing drawing, run `TAGLINEWEIGHT` once to normalize existing V3/V4/V5 bubbles across model space and layouts. New V5 definitions and new tags receive the same value automatically. The command does not change the layer's global lineweight or other drawing objects.
 
 ### V5 layout and migrating existing bubbles
 
