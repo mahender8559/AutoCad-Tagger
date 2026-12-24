@@ -900,7 +900,7 @@
   (setq data (entget ins)
         attrs (LT2:read-attributes ins)
         blockname (strcase (cdr (assoc 2 data)))
-        from-v4 (= blockname "LT_ASSET_BUBBLE_V5")
+        from-v4 (= blockname "LT_ASSET_BUBBLE_V4")
         code (cdr (assoc "ASSETCODE" attrs))
         number (cdr (assoc "ASSETNO" attrs))
         handle (strcase (if (assoc 5 data) (cdr (assoc 5 data)) ""))
@@ -995,7 +995,7 @@
   )
   (setq ss (ssget
     (list '(0 . "INSERT")
-          '(2 . "LT_ASSET_BUBBLE_V5,LT_ASSET_BUBBLE_V4,LT_ASSET_BUBBLE_V3")
+          '(2 . "LT_ASSET_BUBBLE_V4,LT_ASSET_BUBBLE_V3")
           (cons 410 (getvar "CTAB")))))
   (if (not ss)
     (princ "\nNo V3/V4 LT asset bubbles selected on the current layout.")
