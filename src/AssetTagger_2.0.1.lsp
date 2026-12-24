@@ -902,23 +902,39 @@
   )
 )
 
-(defun LT2:set-insert-point-wcs (ins target-wcs / data oldpoint target-ocs newdata changed actual-wcs)
-  ;; INSERT group 10 is stored in the reference's OCS. Convert the requested
-  ;; WCS point back to that OCS before entmod, then verify the result in WCS.
+(defun LT2:set-insert-point-wcs (ins target-wcs / data source-ocs actual-wcs actual-ucs target-ucs move-result verify-wcs)
+  ;; Read the new INSERT location in WCS. If it differs from the source, use
+  ;; AutoCAD MOVE on the block reference so its attached ATTRIB entities move too.
   (setq data (entget ins)
-        oldpoint (assoc 10 data))
-  (if (and data oldpoint target-wcs)
+        source-ocs (if data (cdr (assoc 10 data)) nil))
+  (if (and source-ocs target-wcs)
     (progn
-      (setq target-ocs (trans target-wcs 0 ins)
-            newdata (subst (cons 10 target-ocs) oldpoint data)
-            changed (entmod newdata))
-      (if changed
+      (setq actual-wcs (trans source-ocs ins 0))
+      (if (< (distance target-wcs actual-wcs) 1e-7)
+        T
         (progn
-          (entupd ins)
-          (setq actual-wcs (trans (cdr (assoc 10 (entget ins))) ins 0))
-          (and actual-wcs (< (distance target-wcs actual-wcs) 1e-7))
+          ;; AutoCAD command input points are in the current UCS.
+          (setq actual-ucs (trans actual-wcs 0 1)
+                target-ucs (trans target-wcs 0 1)
+                move-result
+                  (vl-catch-all-apply
+                    'vl-cmdf
+                    (list "_.MOVE" ins "" actual-ucs target-ucs)))
+          (if (vl-catch-all-error-p move-result)
+            nil
+            (progn
+              (setq data (entget ins)
+                    source-ocs (if data (cdr (assoc 10 data)) nil))
+              (if source-ocs
+                (progn
+                  (setq verify-wcs (trans source-ocs ins 0))
+                  (and verify-wcs (< (distance target-wcs verify-wcs) 1e-7))
+                )
+                nil
+              )
+            )
+          )
         )
-        nil
       )
     )
     nil
