@@ -902,46 +902,65 @@
   )
 )
 
-(defun LT2:set-insert-point-wcs (ins target-wcs / data source-ocs actual-wcs actual-ucs target-ucs move-result verify-wcs)
-  ;; Read the new INSERT location in WCS. If it differs from the source, use
-  ;; AutoCAD MOVE on the block reference so its attached ATTRIB entities move too.
-  (setq data (entget ins)
-        source-ocs (if data (cdr (assoc 10 data)) nil))
-  (if (and source-ocs target-wcs)
+(defun LT2:get-insert-point-wcs (ins / obj result raw value)
+  ;; ActiveX BlockReference.InsertionPoint returns a three-element WCS point.
+  (setq obj (vlax-ename->vla-object ins)
+        result (vl-catch-all-apply 'vla-get-InsertionPoint (list obj)))
+  (if (vl-catch-all-error-p result)
+    nil
     (progn
-      (setq actual-wcs (trans source-ocs ins 0))
-      (if (< (distance target-wcs actual-wcs) 1e-7)
-        T
+      (setq raw (vl-catch-all-apply 'vlax-variant-value (list result)))
+      (if (vl-catch-all-error-p raw)
+        nil
         (progn
-          ;; AutoCAD command input points are in the current UCS.
-          (setq actual-ucs (trans actual-wcs 0 1)
-                target-ucs (trans target-wcs 0 1)
-                move-result
-                  (vl-catch-all-apply
-                    'vl-cmdf
-                    (list "_.MOVE" ins "" actual-ucs target-ucs)))
-          (if (vl-catch-all-error-p move-result)
-            nil
-            (progn
-              (setq data (entget ins)
-                    source-ocs (if data (cdr (assoc 10 data)) nil))
-              (if source-ocs
-                (progn
-                  (setq verify-wcs (trans source-ocs ins 0))
-                  (and verify-wcs (< (distance target-wcs verify-wcs) 1e-7))
-                )
-                nil
-              )
-            )
-          )
+          (setq value
+            (if (= (type raw) 'SAFEARRAY)
+              (vl-catch-all-apply 'vlax-safearray->list (list raw))
+              raw))
+          (if (and (not (vl-catch-all-error-p value))
+                   (listp value)
+                   (= (length value) 3)
+                   (numberp (car value))
+                   (numberp (cadr value))
+                   (numberp (caddr value)))
+            value
+            nil)
         )
       )
     )
-    nil
   )
 )
 
-(defun LT2:upgrade-one (ins csvrows / data attrs code number point point-wcs sx sy sz rot normal newins handle details tags idx details-ok blockname from-v4 position-ok)
+(defun LT2:set-insert-point-wcs (ins target-wcs / obj set-result actual-wcs)
+  ;; InsertionPoint is a writable WCS property on an ActiveX BlockReference.
+  ;; This avoids the interactive MOVE command and its UCS point-picking path.
+  (setq obj (vlax-ename->vla-object ins)
+        set-result
+          (vl-catch-all-apply
+            'vla-put-InsertionPoint
+            (list obj (vlax-3d-point target-wcs))))
+  (if (vl-catch-all-error-p set-result)
+    (progn
+      (princ (strcat "\nCould not set replacement WCS insertion point: "
+                     (vl-catch-all-error-message set-result)))
+      nil)
+    (progn
+      (setq actual-wcs (LT2:get-insert-point-wcs ins))
+      (if (and actual-wcs (< (distance target-wcs actual-wcs) 1e-6))
+        T
+        (progn
+          (princ
+            (strcat "\nWCS insertion-point verification failed. Residual distance: "
+                    (if actual-wcs
+                      (strcat (rtos (distance target-wcs actual-wcs) 2 6) " drawing units.")
+                      "could not read the replacement point.")))
+          nil)
+      )
+    )
+  )
+)
+
+(defun LT2:upgrade-one (ins csvrows / data attrs code number point point-wcs sx sy sz rot normal newins handle details tags idx details-ok blockname from-v4 position-ok position-failed)
   (setq data (entget ins)
         attrs (LT2:read-attributes ins)
         blockname (strcase (cdr (assoc 2 data)))
@@ -949,10 +968,9 @@
         code (cdr (assoc "ASSETCODE" attrs))
         number (cdr (assoc "ASSETNO" attrs))
         handle (strcase (if (assoc 5 data) (cdr (assoc 5 data)) ""))
-        ;; Capture the old reference insertion point in WCS, then supply it
-        ;; to -INSERT in the current UCS. Do not infer a visual offset.
-        point-wcs (trans (cdr (assoc 10 data)) ins 0)
-        point (trans point-wcs 0 1)
+        ;; Read the original reference insertion point directly in WCS.
+        point-wcs (LT2:get-insert-point-wcs ins)
+        point (if point-wcs (trans point-wcs 0 1) nil)
         sx (if (assoc 41 data) (cdr (assoc 41 data)) 1.0)
         sy (if (assoc 42 data) (cdr (assoc 42 data)) 1.0)
         sz (if (assoc 43 data) (cdr (assoc 43 data)) 1.0)
@@ -973,6 +991,9 @@
     ((or (null code) (null number) (= code "") (= number ""))
       (princ "\nSkipped a legacy bubble because ASSETCODE or ASSETNO is missing.")
       nil)
+    ((null point-wcs)
+      (princ "\nSkipped a bubble because its WCS insertion point could not be read.")
+      nil)
     ((not (LT2:world-ucs-p))
       (princ "\nSkipped a bubble because the current UCS is not World. Set UCS to World and run TAGUPGRADE again.")
       nil)
@@ -985,19 +1006,19 @@
       (princ "\nSkipped a bubble with a non-world normal, non-positive scale or non-uniform scale.")
       nil)
     (T
-      ;; Deliberately use 1:1 so the new 15-unit radius yields a 30-unit diameter.
+      ;; Use 1:1 so the V5 base radius yields a 30-unit diameter.
       (setq newins
         (LT2:insert-at point 1.0 1.0 rot (strcase code) number nil))
       (if newins
         (progn
-          ;; Verify/correct the new INSERT's actual WCS insertion point before
-          ;; transferring metadata or deleting the source reference.
+          ;; Set/read back the new block's WCS InsertionPoint directly.
           (setq position-ok (LT2:set-insert-point-wcs newins point-wcs))
           (if (not position-ok)
             (progn
               (entdel newins)
-              (setq newins nil)
-              (princ "\nReplacement insertion point did not match the source; original bubble retained.")
+              (setq newins nil
+                    position-failed T)
+              (princ "\nReplacement discarded; original bubble retained.")
             )
           )
         )
@@ -1036,7 +1057,8 @@
               (princ "\nCould not populate the V5 properties; original bubble retained.")
               nil)))
         (progn
-          (princ "\nCould not create the replacement V5 bubble; original retained.")
+          (if (not position-failed)
+            (princ "\nCould not create the replacement V5 bubble; original retained."))
           nil)))
   )
 )
