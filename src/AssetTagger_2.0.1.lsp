@@ -8,11 +8,12 @@
 (vl-load-com)
 
 (setq *LT2_PREFIX* "LT")
-(setq *LT2_BLOCK* "LT_ASSET_BUBBLE_V4")
+(setq *LT2_BLOCK* "LT_ASSET_BUBBLE_V5")
+(setq *LT2_PREVIOUS_BLOCK* "LT_ASSET_BUBBLE_V4")
 (setq *LT2_LEGACY_BLOCK* "LT_ASSET_BUBBLE_V3")
 (setq *LT2_LAYER* "ASSET-TAGS")
-(setq *LT2_BUBBLE_RADIUS* 5.0)
-(setq *LT2_TEXT_HEIGHT* 2.3)
+(setq *LT2_BUBBLE_RADIUS* 15.0) ;; 30 drawing units diameter at 1:1 (mm drawings: 30 mm)
+(setq *LT2_TEXT_HEIGHT* 5.8)
 (setq *LT2_METADATA_FIELDS*
   '(
     ("DESCRIPTION" . "Description")
@@ -79,6 +80,30 @@
   )
 )
 
+(defun LT2:make-block-text (value x y height)
+  ;; Fixed, centered visible text (the LT prefix) in the V5 block definition.
+  (entmake
+    (list
+      '(0 . "TEXT")
+      '(100 . "AcDbEntity")
+      '(8 . "0")
+      '(100 . "AcDbText")
+      (list 10 x y 0.0)
+      (cons 40 height)
+      (cons 1 value)
+      '(50 . 0.0)
+      '(41 . 1.0)
+      '(51 . 0.0)
+      '(7 . "Standard")
+      '(71 . 0)
+      '(72 . 1)
+      '(73 . 2)
+      (list 11 x y 0.0)
+      '(210 0.0 0.0 1.0)
+    )
+  )
+)
+
 (defun LT2:block-has-required-attributes (/ btr item data tags required ok tag)
   (setq btr (tblobjname "BLOCK" *LT2_BLOCK*)
         tags nil
@@ -139,8 +164,11 @@
         )
         (setq ok nil)
       )
-      ;; The two identity values remain visible inside the bubble.
-      (if (not (LT2:make-attdef "ASSETCODE" "Asset code" "TT" 0.0 (* r 0.48) 0))
+      ;; Three centered visible rows: fixed LT prefix, asset code, asset number.
+      (if (not (LT2:make-block-text *LT2_PREFIX* 0.0 (* r 0.48) *LT2_TEXT_HEIGHT*))
+        (setq ok nil)
+      )
+      (if (not (LT2:make-attdef "ASSETCODE" "Asset code" "TT" 0.0 0.0 0))
         (setq ok nil)
       )
       (if (not (LT2:make-attdef "ASSETNO" "Asset number" "001" 0.0 (* r -0.48) 0))
@@ -174,7 +202,7 @@
         (setq ok nil)
       )
       (if (not ok)
-        (setq *LT2_LAST_ERROR* "The V4 bubble block could not be created completely.")
+        (setq *LT2_LAST_ERROR* "The V5 bubble block could not be created completely.")
       )
     )
   )
@@ -184,7 +212,7 @@
       (setq *LT2_LAST_ERROR*
         (strcat "Block " *LT2_BLOCK*
                 " already exists but is missing one or more required attribute definitions. "
-                "Do not insert tags with this block; restore the V2.0.1 definition first."))
+                "Do not insert tags with this block; restore the V2.0.1 V5 definition first."))
       nil
     )
   )
@@ -536,7 +564,7 @@
 )
 
 (defun c:TAGSCALE (/ current requested saved)
-  (setq current (LT2:get-number-setting "BUBBLE_SCALE" 1.0))
+  (setq current (LT2:get-number-setting "BUBBLE_SCALE_V5" 1.0))
   (princ (strcat "\nCurrent default bubble scale for this drawing: " (rtos current 2 3)))
   (setq requested (getreal "\nNew default bubble scale <Enter keeps current>: "))
   (cond
@@ -545,10 +573,10 @@
     ((<= requested 0.0)
       (princ "\nScale must be greater than zero. Run TAGSCALE again."))
     (T
-      (setq saved (LT2:set-number-setting "BUBBLE_SCALE" requested))
+      (setq saved (LT2:set-number-setting "BUBBLE_SCALE_V5" requested))
       (if saved
         (progn
-          (setq current (LT2:get-number-setting "BUBBLE_SCALE" 1.0))
+          (setq current (LT2:get-number-setting "BUBBLE_SCALE_V5" 1.0))
           (princ (strcat "\nVerified default bubble scale for new tags: " (rtos current 2 3))))
         (princ "\nScale setting was not saved or failed read-back verification. The previous value was restored where possible.")))
   )
@@ -557,7 +585,7 @@
 
 (defun c:TAGRESCALE (/ ss factor i en data base count)
   (princ "\nSelect one or more LT asset bubbles to resize: ")
-  (setq ss (ssget '((0 . "INSERT") (2 . "LT_ASSET_BUBBLE_V4,LT_ASSET_BUBBLE_V3"))))
+  (setq ss (ssget '((0 . "INSERT") (2 . "LT_ASSET_BUBBLE_V5,LT_ASSET_BUBBLE_V4,LT_ASSET_BUBBLE_V3"))))
   (if ss
     (progn
       (setq factor (getreal "\nRelative scale multiplier (e.g. 1.25 larger, 0.8 smaller): "))
@@ -619,7 +647,7 @@
                           (LT2:load-code-library codepath)
                           nil)
             description (if codelibrary (LT2:code-description code codelibrary) nil)
-            bubblescale (LT2:get-number-setting "BUBBLE_SCALE" 1.0)
+            bubblescale (LT2:get-number-setting "BUBBLE_SCALE_V5" 1.0)
             nextnum (LT2:first-free-number (LT2:used-numbers-in-drawing code nil))
             tag (LT2:make-tag code nextnum))
       (cond
@@ -823,7 +851,7 @@
       (princ "\nNo valid code library is configured. Run TAGCODESETUP first."))
     ((null (setq rows (LT2:load-code-library path)))
       (princ "\nThe configured code library has no valid rows. Check its Code,Description columns."))
-    ((not (setq ss (ssget '((0 . "INSERT") (2 . "LT_ASSET_BUBBLE_V4")))))
+    ((not (setq ss (ssget '((0 . "INSERT") (2 . "LT_ASSET_BUBBLE_V5,LT_ASSET_BUBBLE_V4")))))
       (princ "\nNo V4 asset bubbles selected."))
     (T
       (princ "\nTAGSYNC will overwrite DESCRIPTION only for selected bubbles whose code is in the CSV.")
@@ -868,25 +896,37 @@
   )
 )
 
-(defun LT2:upgrade-one (ins csvrows / data attrs code number point sx sy sz rot normal newins handle details tags idx details-ok)
+(defun LT2:upgrade-one (ins csvrows / data attrs code number point sx sy sz rot normal newins handle details tags idx details-ok blockname from-v4)
   (setq data (entget ins)
         attrs (LT2:read-attributes ins)
+        blockname (strcase (cdr (assoc 2 data)))
+        from-v4 (= blockname "LT_ASSET_BUBBLE_V5")
         code (cdr (assoc "ASSETCODE" attrs))
         number (cdr (assoc "ASSETNO" attrs))
         handle (strcase (if (assoc 5 data) (cdr (assoc 5 data)) ""))
-        details (if csvrows (cdr (assoc handle csvrows)) nil)
         point (trans (cdr (assoc 10 data)) ins 1)
         sx (if (assoc 41 data) (cdr (assoc 41 data)) 1.0)
         sy (if (assoc 42 data) (cdr (assoc 42 data)) 1.0)
         sz (if (assoc 43 data) (cdr (assoc 43 data)) 1.0)
         rot (if (assoc 50 data) (cdr (assoc 50 data)) 0.0)
-        normal (if (assoc 210 data) (cdr (assoc 210 data)) '(0.0 0.0 1.0)))
+        normal (if (assoc 210 data) (cdr (assoc 210 data)) '(0.0 0.0 1.0))
+        details
+          (if from-v4
+            (list
+              (cdr (assoc "DESCRIPTION" attrs))
+              (cdr (assoc "LOCATION" attrs))
+              (cdr (assoc "MANUFACTURER" attrs))
+              (cdr (assoc "MODEL" attrs))
+              (cdr (assoc "DNSIZE" attrs))
+              (cdr (assoc "PNRATING" attrs))
+              (cdr (assoc "COMMISSIONING" attrs)))
+            (if csvrows (cdr (assoc handle csvrows)) nil)))
   (cond
     ((or (null code) (null number) (= code "") (= number ""))
-      (princ "\nSkipped a V3 bubble because ASSETCODE or ASSETNO is missing.")
+      (princ "\nSkipped a legacy bubble because ASSETCODE or ASSETNO is missing.")
       nil)
     ((not (LT2:world-ucs-p))
-      (princ "\nSkipped a V3 bubble because the current UCS is not World. Set UCS to World and run TAGUPGRADE again.")
+      (princ "\nSkipped a bubble because the current UCS is not World. Set UCS to World and run TAGUPGRADE again.")
       nil)
     ((or (not (equal normal '(0.0 0.0 1.0) 1e-8))
          (<= sx 0.0)
@@ -894,11 +934,12 @@
          (<= sz 0.0)
          (not (equal sx sy 1e-8))
          (not (equal sx sz 1e-8)))
-      (princ "\nSkipped a V3 bubble with a non-world normal, non-positive scale or non-uniform scale.")
+      (princ "\nSkipped a bubble with a non-world normal, non-positive scale or non-uniform scale.")
       nil)
     (T
+      ;; Deliberately use 1:1 so the new 15-unit radius yields a 30-unit diameter.
       (setq newins
-        (LT2:insert-at point sx sy rot (strcase code) number nil))
+        (LT2:insert-at point 1.0 1.0 rot (strcase code) number nil))
       (if newins
         (progn
           (setq details-ok T)
@@ -907,7 +948,10 @@
               (setq tags '("DESCRIPTION" "LOCATION" "MANUFACTURER" "MODEL" "DNSIZE" "PNRATING" "COMMISSIONING")
                     idx 0)
               (while (< idx 7)
-                (if (not (LT2:set-attribute-value newins (nth idx tags) (nth idx details)))
+                (if (not (LT2:set-attribute-value
+                           newins
+                           (nth idx tags)
+                           (if (nth idx details) (nth idx details) "")))
                   (setq details-ok nil))
                 (setq idx (1+ idx))
               )
@@ -915,24 +959,27 @@
           )
           (if details-ok
             (progn
-              (if details
-                (setq *LT2_UPGRADE_IMPORTED* (1+ *LT2_UPGRADE_IMPORTED*))
-                (if csvrows
+              (cond
+                (from-v4
+                  (setq *LT2_UPGRADE_PRESERVED* (1+ *LT2_UPGRADE_PRESERVED*)))
+                (details
+                  (setq *LT2_UPGRADE_IMPORTED* (1+ *LT2_UPGRADE_IMPORTED*)))
+                ((and csvrows (not from-v4))
                   (setq *LT2_UPGRADE_NO_MATCH* (1+ *LT2_UPGRADE_NO_MATCH*)))
               )
               (entdel ins)
               T)
             (progn
               (entdel newins)
-              (princ "\nCould not populate the V4 properties; original V3 bubble retained.")
+              (princ "\nCould not populate the V5 properties; original bubble retained.")
               nil)))
         (progn
-          (princ "\nCould not create the replacement V4 bubble; original retained.")
+          (princ "\nCould not create the replacement V5 bubble; original retained.")
           nil)))
   )
 )
 
-(defun c:TAGUPGRADE (/ *error* olderr ss answer oldlayer oldattreq oldattdia i en data upgraded skipped csvpath csvrows defaultcsv *LT2_UPGRADE_IMPORTED* *LT2_UPGRADE_NO_MATCH*)
+(defun c:TAGUPGRADE (/ *error* olderr ss answer oldlayer oldattreq oldattdia i en data upgraded skipped csvpath csvrows defaultcsv has-v3 scanidx preserved *LT2_UPGRADE_IMPORTED* *LT2_UPGRADE_NO_MATCH* *LT2_UPGRADE_PRESERVED*)
   (setq olderr *error*
         oldlayer (getvar "CLAYER")
         oldattreq (getvar "ATTREQ")
@@ -948,30 +995,43 @@
   )
   (setq ss (ssget
     (list '(0 . "INSERT")
-          '(2 . "LT_ASSET_BUBBLE_V3")
+          '(2 . "LT_ASSET_BUBBLE_V5,LT_ASSET_BUBBLE_V4,LT_ASSET_BUBBLE_V3")
           (cons 410 (getvar "CTAB")))))
   (if (not ss)
-    (princ "\nNo legacy LT_ASSET_BUBBLE_V3 bubbles selected.")
+    (princ "\nNo V3/V4 LT asset bubbles selected on the current layout.")
     (progn
-      (princ "\nThis upgrade preserves ASSETCODE and ASSETNO.")
-      (princ "\nOptional: save a copy of the legacy Excel register as CSV, then select it below.")
-      (princ "\nThe CSV is matched by the original block handle in column L; values D:J are copied into V4.")
-      (setq defaultcsv
-        (strcat (getvar "DWGPREFIX")
-                (vl-filename-base (getvar "DWGNAME"))
-                "_AssetRegister.csv"))
-      (setq csvpath
-        (getfiled "Select legacy asset register CSV (Cancel to skip metadata import)" defaultcsv "csv" 0))
-      (setq csvrows (if csvpath (LT2:load-register-csv csvpath) nil))
-      (if (and csvpath (null csvrows))
-        (princ "\nThe selected CSV could not be read or contained no rows with handles in column L; metadata import will be skipped.")
+      (setq has-v3 nil scanidx 0)
+      (while (< scanidx (sslength ss))
+        (setq en (ssname ss scanidx)
+              data (entget en))
+        (if (= (strcase (cdr (assoc 2 data))) "LT_ASSET_BUBBLE_V3")
+          (setq has-v3 T))
+        (setq scanidx (1+ scanidx))
       )
-      (if csvrows
-        (princ (strcat "\nLegacy CSV rows loaded: " (itoa (length csvrows))))
-        (princ "\nNo legacy CSV selected; V4 descriptive properties will start blank.")
+      (princ "\nThis converts selected V3/V4 bubbles to the new V5 layout: LT / CODE / NUMBER.")
+      (princ "\nEvery replacement is normalized to 30 drawing units diameter at 1:1 scale (30 mm when the DWG is in millimetres).")
+      (if has-v3
+        (progn
+          (princ "\nOptional: select a CSV copy of the legacy Excel register to import V3 metadata by block handle.")
+          (setq defaultcsv
+            (strcat (getvar "DWGPREFIX")
+                    (vl-filename-base (getvar "DWGNAME"))
+                    "_AssetRegister.csv"))
+          (setq csvpath
+            (getfiled "Select legacy asset register CSV (Cancel to skip V3 metadata import)" defaultcsv "csv" 0))
+          (setq csvrows (if csvpath (LT2:load-register-csv csvpath) nil))
+          (if (and csvpath (null csvrows))
+            (princ "\nThe selected CSV could not be read or contained no rows with handles in column L; V3 metadata import will be skipped.")
+          )
+          (if csvrows
+            (princ (strcat "\nLegacy CSV rows loaded: " (itoa (length csvrows))))
+            (princ "\nNo usable legacy CSV selected; V3 descriptive properties will start blank.")
+          )
+        )
+        (princ "\nV4 descriptive attributes will be carried forward directly; no CSV is needed.")
       )
       (initget "Yes No")
-      (setq answer (getkword "\nConvert selected V3 bubbles to V4? [Yes/No] <No>: "))
+      (setq answer (getkword "\nReplace selected V3/V4 bubbles with V5 bubbles? [Yes/No] <No>: "))
       (if (= answer "Yes")
         (if (not (LT2:ensure-block))
           (princ (strcat "\n" *LT2_LAST_ERROR*))
@@ -981,7 +1041,8 @@
                   oldattdia (getvar "ATTDIA")
                   i 0 upgraded 0 skipped 0
                   *LT2_UPGRADE_IMPORTED* 0
-                  *LT2_UPGRADE_NO_MATCH* 0)
+                  *LT2_UPGRADE_NO_MATCH* 0
+                  *LT2_UPGRADE_PRESERVED* 0)
             (setvar "ATTREQ" 0)
             (setvar "ATTDIA" 0)
             (while (< i (sslength ss))
@@ -1000,13 +1061,13 @@
             (if oldlayer (setvar "CLAYER" oldlayer))
             (if (numberp oldattreq) (setvar "ATTREQ" oldattreq))
             (if (numberp oldattdia) (setvar "ATTDIA" oldattdia))
-            (princ (strcat "\nUpgrade complete. Converted: " (itoa upgraded) "; skipped: " (itoa skipped) "."))
+            (princ (strcat "\nV5 migration complete. Converted: " (itoa upgraded) "; skipped: " (itoa skipped) "."))
+            (princ (strcat "\nV4 metadata preserved: " (itoa *LT2_UPGRADE_PRESERVED*)
+                           "; V3 CSV rows imported: " (itoa *LT2_UPGRADE_IMPORTED*) "."))
             (if csvrows
-              (princ (strcat "\nLegacy metadata imported by handle: " (itoa *LT2_UPGRADE_IMPORTED*)
-                             "; no matching CSV handle: " (itoa *LT2_UPGRADE_NO_MATCH*) "."))
-              (princ "\nNo metadata was imported. Fill the descriptive attributes in Properties and keep the old Excel workbook as a reference.")
+              (princ (strcat "\nV3 blocks without matching CSV handle: " (itoa *LT2_UPGRADE_NO_MATCH*) "."))
             )
-            (princ "\nThe original XLSX workbook was not modified.")
+            (princ "\nOriginal legacy workbook was not modified.")
           )
         )
         (princ "\nUpgrade cancelled; no blocks changed.")
@@ -1196,8 +1257,8 @@
     (princ)
   )
 
-  (princ "\nSelect ONLY the copied V4 asset bubbles to renumber: ")
-  (setq ss (ssget '((0 . "INSERT") (2 . "LT_ASSET_BUBBLE_V4"))))
+  (princ "\nSelect only copied V4/V5 asset bubbles to renumber: ")
+  (setq ss (ssget '((0 . "INSERT") (2 . "LT_ASSET_BUBBLE_V5,LT_ASSET_BUBBLE_V4"))))
   (cond
     ((null ss)
       (princ "\nNo V4 bubbles selected. Nothing changed."))
@@ -1301,7 +1362,7 @@
   (setq filters nil
         done nil
         count 0
-        blocknames (strcat *LT2_BLOCK* "," *LT2_LEGACY_BLOCK*))
+        blocknames (strcat *LT2_BLOCK* "," *LT2_PREVIOUS_BLOCK* "," *LT2_LEGACY_BLOCK*))
   (princ "\nTAGSELECT - choose one or more attribute filters.")
   (princ "\nFilters are combined with AND; values are exact and case-insensitive.")
   (princ "\nPress Enter or choose Done when the filter is complete.")
@@ -1403,23 +1464,30 @@
   (princ)
 )
 
-(defun c:TAGCHECK (/ ss i en data attrs code number tag expected tagvalue seen duplicates legacy
-                     missing fields item value assets complete)
-  (setq ss (ssget "_X" '((0 . "INSERT") (2 . "LT_ASSET_BUBBLE_V4,LT_ASSET_BUBBLE_V3")))
-        i 0 assets 0 complete 0 missing 0 duplicates 0 legacy 0 seen nil)
+(defun c:TAGCHECK (/ ss i en data attrs code number tag expected tagvalue seen duplicates legacy oldlayout
+                     missing fields item value assets complete blockname)
+  (setq ss (ssget "_X" '((0 . "INSERT") (2 . "LT_ASSET_BUBBLE_V5,LT_ASSET_BUBBLE_V4,LT_ASSET_BUBBLE_V3")))
+        i 0 assets 0 complete 0 missing 0 duplicates 0 legacy 0 oldlayout 0 seen nil)
   (if ss
     (progn
       (while (< i (sslength ss))
         (setq en (ssname ss i)
               data (entget en)
+              blockname (strcase (cdr (assoc 2 data)))
               attrs (LT2:read-attributes en)
               assets (1+ assets))
-        (if (= (strcase (cdr (assoc 2 data))) (strcase *LT2_LEGACY_BLOCK*))
+        (if (= blockname (strcase *LT2_LEGACY_BLOCK*))
           (progn
             (setq legacy (1+ legacy))
-            (princ (strcat "\nLEGACY: " (if (cdr (assoc "ASSETCODE" attrs)) (cdr (assoc "ASSETCODE" attrs)) "?")
-                           " - run TAGUPGRADE to add V2 fields.")))
+            (princ (strcat "\nLEGACY V3: " (if (cdr (assoc "ASSETCODE" attrs)) (cdr (assoc "ASSETCODE" attrs)) "?")
+                           " - run TAGUPGRADE to migrate to V5.")))
           (progn
+            (if (= blockname (strcase *LT2_PREVIOUS_BLOCK*))
+              (progn
+                (setq oldlayout (1+ oldlayout))
+                (princ "\nPREVIOUS V4 LAYOUT: run TAGUPGRADE to change to the LT / CODE / NUMBER layout.")
+              )
+            )
             (setq code (cdr (assoc "ASSETCODE" attrs))
                   number (cdr (assoc "ASSETNO" attrs))
                   expected (if (and code number (/= code "") (/= number ""))
@@ -1459,8 +1527,9 @@
     )
   )
   (princ (strcat "\n\nAsset bubbles checked: " (itoa assets)))
-  (princ (strcat "\nV4 records complete: " (itoa complete)))
-  (princ (strcat "\nV4 records with missing descriptive fields: " (itoa missing)))
+  (princ (strcat "\nV4/V5 records complete: " (itoa complete)))
+  (princ (strcat "\nV4/V5 records with missing descriptive fields: " (itoa missing)))
+  (princ (strcat "\nPrevious V4 layout still present: " (itoa oldlayout)))
   (princ (strcat "\nLegacy V3 records remaining: " (itoa legacy)))
   (princ (strcat "\nDuplicate tags detected: " (itoa duplicates)))
   (princ)
