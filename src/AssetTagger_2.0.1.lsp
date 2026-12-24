@@ -1,7 +1,7 @@
 ;; LT Asset Tagger - version 2.0.1
 ;; DWG-first asset records using native block attributes.
 ;; Commands: TAG, TAGEDIT, TAGUPGRADE, TAGRENUMBER, TAGSELECT,
-;;           TAGSCALE, TAGRESCALE, TAGCHECK, TAGEXPORTSETUP, TAGEXPORT
+;;           TAGSCALE, TAGRESCALE, TAGLINEWEIGHT, TAGCHECK, TAGEXPORTSETUP, TAGEXPORT
 ;; Requires AutoCAD for Windows with Visual LISP / ActiveX support.
 ;; Excel is NOT required for tagging or editing. Data Extraction creates XLSX exports.
 
@@ -14,6 +14,7 @@
 (setq *LT2_LAYER* "ASSET-TAGS")
 (setq *LT2_BUBBLE_RADIUS* 15.0) ;; 30 drawing units diameter at 1:1 (mm drawings: 30 mm)
 (setq *LT2_TEXT_HEIGHT* 5.8)
+(setq *LT2_LINEWEIGHT* 13) ;; DXF 370: 0.13 mm
 (setq *LT2_METADATA_FIELDS*
   '(
     ("DESCRIPTION" . "Description")
@@ -57,6 +58,7 @@
       '(0 . "ATTDEF")
       '(100 . "AcDbEntity")
       '(8 . "0")
+      (cons 370 *LT2_LINEWEIGHT*)
       '(100 . "AcDbText")
       (list 10 x y 0.0)
       (cons 40 *LT2_TEXT_HEIGHT*)
@@ -87,6 +89,7 @@
       '(0 . "TEXT")
       '(100 . "AcDbEntity")
       '(8 . "0")
+      (cons 370 *LT2_LINEWEIGHT*)
       '(100 . "AcDbText")
       (list 10 x y 0.0)
       (cons 40 height)
@@ -102,6 +105,84 @@
       '(210 0.0 0.0 1.0)
     )
   )
+)
+
+(defun LT2:set-entity-lineweight (en / data oldpair newdata)
+  ;; DXF group 370 stores lineweight in hundredths of a millimetre.
+  (setq data (entget en)
+        oldpair (assoc 370 data))
+  (if data
+    (progn
+      (setq newdata
+        (if oldpair
+          (subst (cons 370 *LT2_LINEWEIGHT*) oldpair data)
+          (append data (list (cons 370 *LT2_LINEWEIGHT*)))))
+      (if (entmod newdata)
+        (progn (entupd en) T)
+        nil)
+    )
+    nil
+  )
+)
+
+(defun LT2:apply-block-definition-lineweight (blockname / btr item data failed)
+  ;; Update the definition so the circle, fixed text and all ATTDEFs use 0.13 mm.
+  (setq btr (tblobjname "BLOCK" blockname)
+        failed nil)
+  (if btr
+    (progn
+      (setq item (entnext btr))
+      (while (and item (/= "ENDBLK" (cdr (assoc 0 (entget item)))))
+        (if (not (LT2:set-entity-lineweight item))
+          (setq failed T))
+        (setq item (entnext item))
+      )
+      (entupd btr)
+      (not failed)
+    )
+    nil
+  )
+)
+
+(defun LT2:apply-insert-lineweight (ins / data item failed)
+  ;; Block references and their attached ATTRIB entities each get an explicit 0.13 mm.
+  (setq failed nil)
+  (if (not (LT2:set-entity-lineweight ins))
+    (setq failed T))
+  (setq item (entnext ins))
+  (while (and item (= "ATTRIB" (cdr (assoc 0 (entget item)))))
+    (if (not (LT2:set-entity-lineweight item))
+      (setq failed T))
+    (setq item (entnext item))
+  )
+  (not failed)
+)
+
+(defun LT2:apply-all-asset-lineweights (/ blocknames blockname ss i ins blocks-updated refs-updated failed)
+  ;; Existing V3/V4/V5 references can all be normalized without changing attributes.
+  (setq blocknames '("LT_ASSET_BUBBLE_V5" "LT_ASSET_BUBBLE_V4" "LT_ASSET_BUBBLE_V3")
+        blocks-updated 0
+        refs-updated 0
+        failed 0)
+  (foreach blockname blocknames
+    (if (tblsearch "BLOCK" blockname)
+      (if (LT2:apply-block-definition-lineweight blockname)
+        (setq blocks-updated (1+ blocks-updated))
+        (setq failed (1+ failed)))
+    )
+  )
+  (setq ss (ssget "_X" '((0 . "INSERT") (2 . "LT_ASSET_BUBBLE_V5,LT_ASSET_BUBBLE_V4,LT_ASSET_BUBBLE_V3")))
+        i 0)
+  (if ss
+    (while (< i (sslength ss))
+      (setq ins (ssname ss i))
+      (if (LT2:apply-insert-lineweight ins)
+        (setq refs-updated (1+ refs-updated))
+        (setq failed (1+ failed)))
+      (setq i (1+ i))
+    )
+  )
+  (list blocks-updated refs-updated failed)
 )
 
 (defun LT2:block-has-required-attributes (/ btr item data tags required ok tag prefix-found)
@@ -162,6 +243,7 @@
             (list '(0 . "CIRCLE")
                   '(100 . "AcDbEntity")
                   '(8 . "0")
+                  (cons 370 *LT2_LINEWEIGHT*)
                   '(100 . "AcDbCircle")
                   '(10 0.0 0.0 0.0)
                   (cons 40 r)
@@ -213,7 +295,11 @@
     )
   )
   (if (LT2:block-has-required-attributes)
-    T
+    (if (LT2:apply-block-definition-lineweight *LT2_BLOCK*)
+      T
+      (progn
+        (setq *LT2_LAST_ERROR* "Could not apply the required 0.13 mm lineweight to the V5 block definition.")
+        nil))
     (progn
       (setq *LT2_LAST_ERROR*
         (strcat "Block " *LT2_BLOCK*
@@ -399,7 +485,14 @@
             (strcat *LT2_PREFIX* "-" (strcase code) "-" number))
           (LT2:set-attribute-value ins "DESCRIPTION"
             (if (= (type description) 'STR) description ""))))
-      (if ok ins (progn (entdel ins) nil))
+      (if ok
+        (if (LT2:apply-insert-lineweight ins)
+          ins
+          (progn
+            (entdel ins)
+            (princ "\nCould not apply the 0.13 mm lineweight to the new asset bubble.")
+            nil))
+        (progn (entdel ins) nil))
     )
     nil
   )
@@ -586,6 +679,17 @@
           (princ (strcat "\nVerified default bubble scale for new tags: " (rtos current 2 3))))
         (princ "\nScale setting was not saved or failed read-back verification. The previous value was restored where possible.")))
   )
+  (princ)
+)
+
+(defun c:TAGLINEWEIGHT (/ result)
+  (setq result (LT2:apply-all-asset-lineweights))
+  (command "_.REGENALL")
+  (princ (strcat
+    "\nTAGLINEWEIGHT complete. Block definitions updated: " (itoa (car result))
+    "; block references updated: " (itoa (cadr result))
+    "; update failures: " (itoa (caddr result)) "."))
+  (princ "\nLineweight is explicitly set to 0.13 mm (DXF group 370 = 13).")
   (princ)
 )
 
@@ -1720,5 +1824,5 @@
   (princ)
 )
 
-(princ "\nLT Asset Tagger 2.0.1 loaded. Commands: TAG, TAGEDIT, TAGUPGRADE, TAGRENUMBER, TAGSELECT, TAGSCALE, TAGRESCALE, TAGCHECK, TAGCODESETUP, TAGSYNC, TAGEXPORTSETUP, TAGEXPORT.")
+(princ "\nLT Asset Tagger 2.0.1 loaded. Commands: TAG, TAGEDIT, TAGUPGRADE, TAGRENUMBER, TAGSELECT, TAGSCALE, TAGRESCALE, TAGLINEWEIGHT, TAGCHECK, TAGCODESETUP, TAGSYNC, TAGEXPORTSETUP, TAGEXPORT.")
 (princ)
