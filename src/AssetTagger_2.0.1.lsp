@@ -997,7 +997,7 @@
             (progn
               (entdel newins)
               (setq newins nil)
-              (princ "\\nReplacement insertion point did not match the source; original bubble retained.")
+              (princ "\nReplacement insertion point did not match the source; original bubble retained.")
             )
           )
         )
