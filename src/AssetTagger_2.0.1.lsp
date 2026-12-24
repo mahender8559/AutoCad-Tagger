@@ -1,7 +1,7 @@
 ;; LT Asset Tagger - version 2.0.1
 ;; DWG-first asset records using native block attributes.
 ;; Commands: TAG, TAGEDIT, TAGUPGRADE, TAGRENUMBER, TAGSELECT,
-;;           TAGSCALE, TAGRESCALE, TAGLINEWEIGHT, TAGCHECK, TAGEXPORTSETUP, TAGEXPORT
+;;           TAGSCALE, TAGRESCALE, TAGFORMAT, TAGLINEWEIGHT, TAGCHECK, TAGEXPORTSETUP, TAGEXPORT
 ;; Requires AutoCAD for Windows with Visual LISP / ActiveX support.
 ;; Excel is NOT required for tagging or editing. Data Extraction creates XLSX exports.
 
@@ -13,7 +13,12 @@
 (setq *LT2_LEGACY_BLOCK* "LT_ASSET_BUBBLE_V3")
 (setq *LT2_LAYER* "ASSET-TAGS")
 (setq *LT2_BUBBLE_RADIUS* 15.0) ;; 30 drawing units diameter at 1:1 (mm drawings: 30 mm)
-(setq *LT2_TEXT_HEIGHT* 5.8)
+(setq *LT2_TEXT_HEIGHT* 6.0)
+(setq *LT2_TEXT_STYLE* "ACISOTS")
+(setq *LT2_TOP_TEXT_Y* 10.0)
+(setq *LT2_CODE_TEXT_Y* 0.0)
+(setq *LT2_NUMBER_TEXT_Y* -10.0)
+(setq *LT2_FONT_FILE* "isocp.shx")
 (setq *LT2_LINEWEIGHT* 13) ;; DXF 370: 0.13 mm
 (setq *LT2_METADATA_FIELDS*
   '(
@@ -50,7 +55,44 @@
   (if (tblsearch "LAYER" *LT2_LAYER*) T nil)
 )
 
+(defun LT2:ensure-text-style (/ result)
+  ;; Reuse the imported ACISOTS style when available. If absent, create it
+  ;; against the same SHX font filename shown in the user's source drawing.
+  (if (tblsearch "STYLE" *LT2_TEXT_STYLE*)
+    T
+    (progn
+      (setq result
+        (entmake
+          (list
+            '(0 . "STYLE")
+            '(100 . "AcDbSymbolTableRecord")
+            '(100 . "AcDbTextStyleTableRecord")
+            (cons 2 *LT2_TEXT_STYLE*)
+            '(70 . 0)
+            '(40 . 0.0)
+            '(41 . 1.0)
+            '(50 . 0.0)
+            '(71 . 0)
+            (cons 42 *LT2_TEXT_HEIGHT*)
+            (cons 3 *LT2_FONT_FILE*)
+            '(4 . "")
+          )
+        )
+      )
+      (if (and result (tblsearch "STYLE" *LT2_TEXT_STYLE*))
+        T
+        (progn
+          (setq *LT2_LAST_ERROR*
+            (strcat "Could not create text style " *LT2_TEXT_STYLE*
+                    ". Confirm that " *LT2_FONT_FILE* " is available in AutoCAD's support paths."))
+          nil)
+      )
+    )
+  )
+)
+
 (defun LT2:make-attdef (attname prompt default x y flags)
+  (LT2:ensure-text-style)
   ;; DXF group 70 bit 1 makes descriptive attributes invisible on the schematic.
   ;; They remain variable per block reference and are available as block properties.
   (entmake
@@ -83,6 +125,7 @@
 )
 
 (defun LT2:make-block-text (value x y height)
+  (LT2:ensure-text-style)
   ;; Fixed, centered visible text (the LT prefix) in the V5 block definition.
   (entmake
     (list
@@ -185,6 +228,77 @@
   (list blocks-updated refs-updated failed)
 )
 
+(defun LT2:set-dxf-value (data code value / pair)
+  (setq pair (assoc code data))
+  (if pair
+    (subst (cons code value) pair data)
+    (append data (list (cons code value)))
+  )
+)
+
+(defun LT2:apply-v5-text-format (/ btr item data kind tag point newdata failed textvalue)
+  ;; Update the V5 block definition to ACISOTS/6 mm. Text rows are centered
+  ;; at +10, 0 and -10 mm, matching the spacing in the approved reference.
+  (setq btr (tblobjname "BLOCK" *LT2_BLOCK*)
+        failed nil)
+  (if btr
+    (progn
+      (setq item (entnext btr))
+      (while (and item (/= "ENDBLK" (cdr (assoc 0 (entget item)))))
+        (setq data (entget item)
+              kind (cdr (assoc 0 data))
+              newdata data)
+        (cond
+          ((= kind "TEXT")
+            (setq textvalue (if (assoc 1 data) (cdr (assoc 1 data)) ""))
+            (if (= (strcase textvalue) (strcase *LT2_PREFIX*))
+              (progn
+                (setq point (list 0.0 *LT2_TOP_TEXT_Y* 0.0)
+                      newdata (LT2:set-dxf-value newdata 7 *LT2_TEXT_STYLE*)
+                      newdata (LT2:set-dxf-value newdata 40 *LT2_TEXT_HEIGHT*)
+                      newdata (LT2:set-dxf-value newdata 10 point)
+                      newdata (LT2:set-dxf-value newdata 11 point)
+                      newdata (LT2:set-dxf-value newdata 72 1)
+                      newdata (LT2:set-dxf-value newdata 73 2)
+                      newdata (LT2:set-dxf-value newdata 370 *LT2_LINEWEIGHT*))
+                (if (not (entmod newdata)) (setq failed T))
+              )
+            )
+          )
+          ((= kind "ATTDEF")
+            (setq tag (strcase (if (assoc 2 data) (cdr (assoc 2 data)) "")))
+            (setq newdata
+              (LT2:set-dxf-value newdata 7 *LT2_TEXT_STYLE*))
+            (setq newdata
+              (LT2:set-dxf-value newdata 40 *LT2_TEXT_HEIGHT*))
+            (setq newdata
+              (LT2:set-dxf-value newdata 370 *LT2_LINEWEIGHT*))
+            (cond
+              ((= tag "ASSETCODE")
+                (setq point (list 0.0 *LT2_CODE_TEXT_Y* 0.0)
+                      newdata (LT2:set-dxf-value newdata 10 point)
+                      newdata (LT2:set-dxf-value newdata 11 point)
+                      newdata (LT2:set-dxf-value newdata 72 1)
+                      newdata (LT2:set-dxf-value newdata 74 2)))
+              ((= tag "ASSETNO")
+                (setq point (list 0.0 *LT2_NUMBER_TEXT_Y* 0.0)
+                      newdata (LT2:set-dxf-value newdata 10 point)
+                      newdata (LT2:set-dxf-value newdata 11 point)
+                      newdata (LT2:set-dxf-value newdata 72 1)
+                      newdata (LT2:set-dxf-value newdata 74 2)))
+            )
+            (if (not (entmod newdata)) (setq failed T))
+          )
+        )
+        (setq item (entnext item))
+      )
+      (entupd btr)
+      (not failed)
+    )
+    nil
+  )
+)
+
 (defun LT2:block-has-required-attributes (/ btr item data tags required ok tag prefix-found)
   (setq btr (tblobjname "BLOCK" *LT2_BLOCK*)
         tags nil
@@ -253,13 +367,13 @@
         (setq ok nil)
       )
       ;; Three centered visible rows: fixed LT prefix, asset code, asset number.
-      (if (not (LT2:make-block-text *LT2_PREFIX* 0.0 (* r 0.48) *LT2_TEXT_HEIGHT*))
+      (if (not (LT2:make-block-text *LT2_PREFIX* 0.0 *LT2_TOP_TEXT_Y* *LT2_TEXT_HEIGHT*))
         (setq ok nil)
       )
-      (if (not (LT2:make-attdef "ASSETCODE" "Asset code" "TT" 0.0 0.0 0))
+      (if (not (LT2:make-attdef "ASSETCODE" "Asset code" "TT" *LT2_CODE_TEXT_Y* 0))
         (setq ok nil)
       )
-      (if (not (LT2:make-attdef "ASSETNO" "Asset number" "001" 0.0 (* r -0.48) 0))
+      (if (not (LT2:make-attdef "ASSETNO" "Asset number" "001" *LT2_NUMBER_TEXT_Y* 0))
         (setq ok nil)
       )
       ;; Full formatted identifier is retained as a hidden export-friendly field.
@@ -295,10 +409,13 @@
     )
   )
   (if (LT2:block-has-required-attributes)
-    (if (LT2:apply-block-definition-lineweight *LT2_BLOCK*)
+    (if (and (LT2:ensure-text-style)
+             (LT2:apply-v5-text-format)
+             (LT2:apply-block-definition-lineweight *LT2_BLOCK*))
       T
       (progn
-        (setq *LT2_LAST_ERROR* "Could not apply the required 0.13 mm lineweight to the V5 block definition.")
+        (if (null *LT2_LAST_ERROR*)
+          (setq *LT2_LAST_ERROR* "Could not apply ACISOTS text formatting and 0.13 mm lineweight to the V5 block definition."))
         nil))
     (progn
       (setq *LT2_LAST_ERROR*
@@ -678,6 +795,35 @@
           (setq current (LT2:get-number-setting "BUBBLE_SCALE_V5" 1.0))
           (princ (strcat "\nVerified default bubble scale for new tags: " (rtos current 2 3))))
         (princ "\nScale setting was not saved or failed read-back verification. The previous value was restored where possible.")))
+  )
+  (princ)
+)
+
+(defun c:TAGFORMAT (/ ok result)
+  (setq ok
+    (and
+      (LT2:ensure-text-style)
+      (LT2:apply-v5-text-format)
+      (LT2:apply-block-definition-lineweight *LT2_BLOCK*)))
+  (if ok
+    (progn
+      (princ "\nV5 block definition updated: ACISOTS, 6 mm text, 10 mm row spacing, 0.13 mm lineweight.")
+      (princ "\nSynchronizing existing V5 attribute references...")
+      (setq result
+        (vl-catch-all-apply
+          'vl-cmdf
+          (list "_.ATTSYNC" "_Name" *LT2_BLOCK* "_Yes")))
+      (if (vl-catch-all-error-p result)
+        (princ (strcat
+          "\nAutomatic ATTSYNC could not be completed: "
+          (vl-catch-all-error-message result)
+          "\nRun ATTSYNC, choose Name, and enter LT_ASSET_BUBBLE_V5 manually."))
+        (princ "\nATTSYNC command completed. Check a few existing asset bubbles."))
+      (command "_.REGENALL")
+    )
+    (princ
+      (strcat "\nTAGFORMAT failed: "
+              (if *LT2_LAST_ERROR* *LT2_LAST_ERROR* "Could not update the V5 block definition.")))
   )
   (princ)
 )
@@ -1824,5 +1970,5 @@
   (princ)
 )
 
-(princ "\nLT Asset Tagger 2.0.1 loaded. Commands: TAG, TAGEDIT, TAGUPGRADE, TAGRENUMBER, TAGSELECT, TAGSCALE, TAGRESCALE, TAGLINEWEIGHT, TAGCHECK, TAGCODESETUP, TAGSYNC, TAGEXPORTSETUP, TAGEXPORT.")
+(princ "\nLT Asset Tagger 2.0.1 loaded. Commands: TAG, TAGEDIT, TAGUPGRADE, TAGRENUMBER, TAGSELECT, TAGSCALE, TAGRESCALE, TAGFORMAT, TAGLINEWEIGHT, TAGCHECK, TAGCODESETUP, TAGSYNC, TAGEXPORTSETUP, TAGEXPORT.")
 (princ)
