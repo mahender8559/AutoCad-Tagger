@@ -1551,6 +1551,408 @@
   (princ)
 )
 
+(defun LT2:normalize-import-header (value / textValue index char code result)
+  ;; Ignore spaces, punctuation and a UTF-8 BOM when identifying column names.
+  (setq textValue (strcase (vl-string-trim " " value))
+        index 1
+        result "")
+  (while (<= index (strlen textValue))
+    (setq char (substr textValue index 1)
+          code (ascii char))
+    (if (or (and (>= code 48) (<= code 57))
+            (and (>= code 65) (<= code 90)))
+      (setq result (strcat result char))
+    )
+    (setq index (1+ index))
+  )
+  result
+)
+
+(defun LT2:import-header-match-p (header aliases / normalized alias aliasLength matched)
+  (setq normalized (LT2:normalize-import-header header)
+        matched nil)
+  (foreach alias aliases
+    (setq aliasLength (strlen alias))
+    (if (and (>= (strlen normalized) aliasLength)
+             (= (substr normalized
+                        (1+ (- (strlen normalized) aliasLength))
+                        aliasLength)
+                alias))
+      (setq matched T)
+    )
+  )
+  matched
+)
+
+(defun LT2:find-import-header-index (headers aliases / index found)
+  (setq index 0
+        found nil)
+  (while (and (< index (length headers)) (null found))
+    (if (LT2:import-header-match-p (nth index headers) aliases)
+      (setq found index)
+    )
+    (setq index (1+ index))
+  )
+  found
+)
+
+(defun LT2:load-tag-import-csv (path / fp openResult line headers tagIndex fieldSpecs fieldMap
+                                    maxIndex fields tagValue tagKey seen rows duplicates
+                                    invalid total rowNumber pairs item colIndex)
+  ;; Imports one CSV record per physical line. Quoted commas/quotes use the shared parser.
+  ;; A present metadata column is authoritative: an empty cell intentionally clears that field.
+  (setq *LT2_IMPORT_ERROR* nil
+        openResult (vl-catch-all-apply 'open (list path "r" "utf8")))
+  (if (vl-catch-all-error-p openResult)
+    (setq fp (open path "r"))
+    (setq fp openResult)
+  )
+  (if (not fp)
+    (progn
+      (setq *LT2_IMPORT_ERROR* "Could not open the selected CSV file.")
+      nil
+    )
+    (progn
+      (setq line (read-line fp)
+            headers (if line (LT2:parse-csv-line line) nil)
+            tagIndex (if headers
+                       (LT2:find-import-header-index
+                         headers
+                         '("ASSETTAG" "FULLASSETTAG" "FULLTAG" "ASSETIDENTIFIER" "ASSETID" "TAG"))
+                       nil)
+            fieldSpecs
+              '(
+                ("DESCRIPTION" "DESCRIPTION")
+                ("LOCATION" "LOCATION" "LOCATIONPHXSKID" "PHXSKID")
+                ("MANUFACTURER" "MANUFACTURER" "MFR")
+                ("MODEL" "MODEL")
+                ("DNSIZE" "DNSIZE" "NOMINALSIZE" "DIAMETRALNOMINALSIZE")
+                ("PNRATING" "PNRATING" "PRESSURERATING" "PN")
+                ("COMMISSIONING" "COMMISSIONING" "COMMISSIONINGDATE"
+                                 "DATEOFCOMMISSIONING" "DATECOMMISSIONED")
+               )
+            fieldMap nil
+            rows nil
+            duplicates nil
+            seen nil
+            invalid 0
+            total 0
+            rowNumber 1
+            maxIndex tagIndex)
+      (foreach item fieldSpecs
+        (setq colIndex
+          (LT2:find-import-header-index
+            headers
+            (cdr item)))
+        (if colIndex
+          (progn
+            (setq fieldMap (append fieldMap (list (cons (car item) colIndex))))
+            (if (> colIndex maxIndex)
+              (setq maxIndex colIndex)
+            )
+          )
+        )
+      )
+      (cond
+        ((null headers)
+          (setq *LT2_IMPORT_ERROR* "The CSV file is empty or has no header row."))
+        ((null tagIndex)
+          (setq *LT2_IMPORT_ERROR*
+            "Required ASSETTAG column not found. Include ASSETTAG or Full Asset Tag in the CSV header."))
+        ((null fieldMap)
+          (setq *LT2_IMPORT_ERROR*
+            "No supported metadata columns found. Expected Description, Location, Manufacturer, Model, DN Size, PN Rating or Commissioning."))
+        (T
+          (while (setq line (read-line fp))
+            (setq rowNumber (1+ rowNumber))
+            (if (/= (vl-string-trim " " line) "")
+              (progn
+                (setq total (1+ total)
+                      fields (LT2:parse-csv-line line))
+                (if (<= (length fields) maxIndex)
+                  (setq invalid (1+ invalid))
+                  (progn
+                    (setq tagValue (vl-string-trim " " (nth tagIndex fields))
+                          tagKey (strcase tagValue)
+                          pairs nil)
+                    (if (= tagKey "")
+                      (setq invalid (1+ invalid))
+                      (progn
+                        (foreach item fieldMap
+                          (setq pairs
+                            (append pairs
+                              (list
+                                (cons (car item)
+                                  (vl-string-trim " " (nth (cdr item) fields))))))
+                        )
+                        (if (assoc tagKey seen)
+                          (if (not (member tagKey duplicates))
+                            (setq duplicates (cons tagKey duplicates))
+                          )
+                          (progn
+                            (setq seen (cons (cons tagKey T) seen))
+                            (setq rows
+                              (append rows
+                                (list (list tagKey tagValue pairs rowNumber))))
+                          )
+                        )
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+      (close fp)
+      (if *LT2_IMPORT_ERROR*
+        nil
+        (list rows duplicates invalid total fieldMap)
+      )
+    )
+  )
+)
+
+(defun LT2:build-import-drawing-map (/ ss index ins attrs tagValue tagKey found result)
+  ;; Scan all model/layout block references in the drawing; do not silently
+  ;; choose between multiple bubbles carrying the same full asset tag.
+  (setq result nil
+        ss (ssget "_X"
+             '((0 . "INSERT")
+               (2 . "LT_ASSET_BUBBLE_V5,LT_ASSET_BUBBLE_V4")))
+        index 0)
+  (if ss
+    (while (< index (sslength ss))
+      (setq ins (ssname ss index)
+            attrs (LT2:read-attributes ins)
+            tagValue (cdr (assoc "ASSETTAG" attrs)))
+      (if (and tagValue (/= (vl-string-trim " " tagValue) ""))
+        (progn
+          (setq tagKey (strcase (vl-string-trim " " tagValue))
+                found (assoc tagKey result))
+          (if found
+            (setq result
+              (subst (cons tagKey (append (cdr found) (list ins)))
+                     found result))
+            (setq result (cons (cons tagKey (list ins)) result))
+          )
+        )
+      )
+      (setq index (1+ index))
+    )
+  )
+  result
+)
+
+(defun LT2:changed-import-pairs (oldPairs newPairs / item old result)
+  (setq result nil)
+  (foreach item newPairs
+    (setq old (assoc (car item) oldPairs))
+    (if (or (null old) (/= (cdr old) (cdr item)))
+      (setq result (append result (list item)))
+    )
+  )
+  result
+)
+
+(defun LT2:rollback-import-plans (touched / item result failures)
+  (setq failures 0)
+  (foreach item touched
+    (setq result
+      (vl-catch-all-apply
+        'LT2:write-attribute-pairs
+        (list (car item) (cadr item))))
+    (if (or (vl-catch-all-error-p result) (not result))
+      (setq failures (1+ failures))
+    )
+  )
+  failures
+)
+
+(defun c:TAGIMPORT (/ *error* olderr path defaultPath loaded rows csvDuplicates invalidRows totalRows
+                      fieldMap drawingMap item mapEntry entities en attrs oldMeta identity
+                      newPairs changedPairs plans unmatched duplicateDrawing duplicateCsv
+                      invalidDest unchanged previewIndex answer touched updated failed
+                      rollbackFailures writeResult currentAttrs importRow)
+  ;; Excel Data Extraction is export-only. This command imports a reviewed CSV snapshot
+  ;; back into existing V4/V5 block references, keyed by ASSETTAG.
+  (setq olderr *error*
+        touched nil
+        defaultPath
+          (strcat (getvar "DWGPREFIX")
+                  (vl-filename-base (getvar "DWGNAME"))
+                  "_AssetRegister.csv"))
+  (defun *error* (msg)
+    (if touched
+      (progn
+        (setq rollbackFailures (LT2:rollback-import-plans touched))
+        (if (= rollbackFailures 0)
+          (princ "\nTAGIMPORT error recovery: original destination metadata restored.")
+          (princ (strcat "\nTAGIMPORT error recovery: rollback failures = "
+                         (itoa rollbackFailures) ". Inspect affected bubbles."))
+        )
+      )
+    )
+    (if olderr (setq *error* olderr))
+    (if (and msg (not (wcmatch (strcase msg) "*CANCEL*,*QUIT*")))
+      (princ (strcat "\nTAGIMPORT error: " msg))
+    )
+    (princ)
+  )
+
+  (setq path
+    (getfiled "Select edited Asset Register CSV (CSV UTF-8)"
+              defaultPath "csv" 0))
+  (cond
+    ((null path)
+      (princ "\nTAGIMPORT cancelled. No attributes were changed."))
+    (T
+      (setq loaded (LT2:load-tag-import-csv path))
+      (if (null loaded)
+        (princ (strcat "\nTAGIMPORT: " *LT2_IMPORT_ERROR*))
+        (progn
+          (setq rows (nth 0 loaded)
+                csvDuplicates (nth 1 loaded)
+                invalidRows (nth 2 loaded)
+                totalRows (nth 3 loaded)
+                fieldMap (nth 4 loaded)
+                drawingMap (LT2:build-import-drawing-map)
+                plans nil
+                unmatched 0
+                duplicateDrawing 0
+                duplicateCsv 0
+                invalidDest 0
+                unchanged 0)
+          (foreach item rows
+            (setq mapEntry (assoc (car item) drawingMap))
+            (cond
+              ((member (car item) csvDuplicates)
+                (setq duplicateCsv (1+ duplicateCsv)))
+              ((null mapEntry)
+                (setq unmatched (1+ unmatched)))
+              ((/= (length (cdr mapEntry)) 1)
+                (setq duplicateDrawing (1+ duplicateDrawing)))
+              (T
+                (setq en (car (cdr mapEntry))
+                      attrs (LT2:read-attributes en)
+                      oldMeta (LT2:metadata-pairs-from-attrs attrs)
+                      identity (LT2:identity-pairs-from-attrs attrs)
+                      newPairs (nth 2 item))
+                (if (or (null oldMeta) (null identity)
+                        (not
+                          (LT2:attribute-pairs-match-p
+                            attrs
+                            (mapcar '(lambda (pair) (cons (car pair) (cdr (assoc (car pair) oldMeta))))
+                                    newPairs))))
+                  (setq invalidDest (1+ invalidDest))
+                  (progn
+                    (setq changedPairs (LT2:changed-import-pairs oldMeta newPairs))
+                    (if changedPairs
+                      (setq plans
+                        (append plans
+                          (list (list en oldMeta identity changedPairs (cadr item)))))
+                      (setq unchanged (1+ unchanged))
+                    )
+                  )
+                )
+              )
+            )
+          )
+          (princ (strcat "\nTAGIMPORT preview for: " path))
+          (princ (strcat "\nCSV data rows: " (itoa totalRows)))
+          (princ (strcat "\nRows to update: " (itoa (length plans))))
+          (princ (strcat "\nAlready up to date: " (itoa unchanged)))
+          (princ (strcat "\nASSETTAG not found in drawing: " (itoa unmatched)))
+          (princ (strcat "\nDuplicate ASSETTAG rows in CSV (all skipped): " (itoa duplicateCsv)))
+          (princ (strcat "\nDuplicate ASSETTAGs in drawing (ambiguous, skipped): " (itoa duplicateDrawing)))
+          (princ (strcat "\nInvalid CSV rows: " (itoa invalidRows)))
+          (princ (strcat "\nDestination blocks missing required attributes: " (itoa invalidDest)))
+          (princ "\nOnly columns present in the CSV will be imported; blank cells in those columns will clear the matching attribute.")
+          (princ "\nASSETCODE, ASSETNO and ASSETTAG will never be changed.")
+          (if plans
+            (progn
+              (princ "\nPreview (first 15 rows):")
+              (setq previewIndex 0)
+              (foreach item plans
+                (if (< previewIndex 15)
+                  (progn
+                    (princ
+                      (strcat "\n  " (nth 4 item)
+                              " - fields changed: " (itoa (length (nth 3 item)))))
+                    (setq previewIndex (1+ previewIndex))
+                  )
+                )
+              )
+              (if (> (length plans) 15)
+                (princ (strcat "\n  ... and " (itoa (- (length plans) 15)) " more."))
+              )
+              (princ "\nSave a backup before confirming a large import.")
+              (initget "Yes No")
+              (setq answer
+                (getkword "\nApply these CSV changes to the matching bubbles? [Yes/No] <No>: "))
+              (if (= answer "Yes")
+                (progn
+                  (setq touched nil
+                        updated 0
+                        failed nil)
+                  (foreach item plans
+                    (if (not failed)
+                      (progn
+                        ;; Store all seven previous descriptive values for rollback.
+                        (setq touched (cons (list (car item) (cadr item)) touched))
+                        (setq writeResult
+                          (vl-catch-all-apply
+                            'LT2:write-attribute-pairs
+                            (list (car item) (nth 3 item))))
+                        (setq currentAttrs (LT2:read-attributes (car item)))
+                        (if (or (vl-catch-all-error-p writeResult)
+                                (not writeResult)
+                                (not
+                                  (LT2:attribute-pairs-match-p
+                                    currentAttrs (nth 3 item)))
+                                (not
+                                  (LT2:attribute-pairs-match-p
+                                    currentAttrs (nth 2 item))))
+                          (setq failed T)
+                          (setq updated (1+ updated))
+                        )
+                      )
+                    )
+                  )
+                  (if failed
+                    (progn
+                      (setq rollbackFailures (LT2:rollback-import-plans touched)
+                            touched nil)
+                      (princ "\nAn attribute update or verification failed. Rollback was attempted for all touched bubbles.")
+                      (if (= rollbackFailures 0)
+                        (princ "\nAll original metadata values were restored.")
+                        (princ (strcat "\nRollback failures: " (itoa rollbackFailures)
+                                       ". Inspect the drawing before continuing."))
+                      )
+                    )
+                    (progn
+                      (setq touched nil)
+                      (princ (strcat "\nTAGIMPORT completed. Bubbles updated: "
+                                     (itoa updated) "."))
+                      (princ "\nASSETCODE, ASSETNO and ASSETTAG were preserved.")
+                      (princ "\nSave the DWG to keep the imported attributes.")
+                    )
+                  )
+                )
+                (princ "\nImport cancelled. No attributes were changed.")
+              )
+            )
+            (princ "\nNo safe, changed records were found to import. The drawing was not modified.")
+          )
+        )
+      )
+    )
+  )
+  (if olderr (setq *error* olderr))
+  (princ)
+)
+
 (defun c:TAGUPGRADE (/ *error* olderr ss answer oldlayer oldattreq oldattdia i en data upgraded skipped csvpath csvrows defaultcsv has-v3 scanidx preserved *LT2_UPGRADE_IMPORTED* *LT2_UPGRADE_NO_MATCH* *LT2_UPGRADE_PRESERVED*)
   (setq olderr *error*
         oldlayer (getvar "CLAYER")
@@ -2208,5 +2610,5 @@
   (princ)
 )
 
-(princ "\nLT Asset Tagger 2.0.1 loaded. Commands: TAG, TAGEDIT, TAGCOPYDATA, TAGUPGRADE, TAGRENUMBER, TAGSELECT, TAGSCALE, TAGRESCALE, TAGFORMAT, TAGLINEWEIGHT, TAGCHECK, TAGCODESETUP, TAGSYNC, TAGEXPORTSETUP, TAGEXPORT.")
+(princ "\nLT Asset Tagger 2.0.1 loaded. Commands: TAG, TAGEDIT, TAGCOPYDATA, TAGIMPORT, TAGUPGRADE, TAGRENUMBER, TAGSELECT, TAGSCALE, TAGRESCALE, TAGFORMAT, TAGLINEWEIGHT, TAGCHECK, TAGCODESETUP, TAGSYNC, TAGEXPORTSETUP, TAGEXPORT.")
 (princ)
