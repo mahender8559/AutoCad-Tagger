@@ -1,6 +1,6 @@
 ;; LT Asset Tagger - version 2.0.1
 ;; DWG-first asset records using native block attributes.
-;; Commands: TAG, TAGEDIT, TAGUPGRADE, TAGRENUMBER, TAGSELECT,
+;; Commands: TAG, TAGEDIT, TAGCOPYDATA, TAGUPGRADE, TAGRENUMBER, TAGSELECT,
 ;;           TAGSCALE, TAGRESCALE, TAGFORMAT, TAGLINEWEIGHT, TAGCHECK, TAGEXPORTSETUP, TAGEXPORT
 ;; Requires AutoCAD for Windows with Visual LISP / ActiveX support.
 ;; Excel is NOT required for tagging or editing. Data Extraction creates XLSX exports.
@@ -459,6 +459,66 @@
   )
   (if updated (entupd ins))
   updated
+)
+
+(defun LT2:metadata-pairs-from-attrs (attrs / tags result item pair valid)
+  ;; Return all seven metadata fields, including deliberate blank values.
+  (setq tags '("DESCRIPTION" "LOCATION" "MANUFACTURER" "MODEL" "DNSIZE" "PNRATING" "COMMISSIONING")
+        result nil
+        valid T)
+  (foreach item tags
+    (setq pair (assoc item attrs))
+    (if pair
+      (setq result (append result (list (cons item (cdr pair)))))
+      (setq valid nil)
+    )
+  )
+  (if valid result nil)
+)
+
+(defun LT2:identity-pairs-from-attrs (attrs / tags result item pair valid)
+  ;; Identity is captured so copy-data can verify it never changes.
+  (setq tags '("ASSETCODE" "ASSETNO" "ASSETTAG")
+        result nil
+        valid T)
+  (foreach item tags
+    (setq pair (assoc item attrs))
+    (if pair
+      (setq result (append result (list (cons item (cdr pair)))))
+      (setq valid nil)
+    )
+  )
+  (if valid result nil)
+)
+
+(defun LT2:attribute-pairs-match-p (attrs pairs / item actual ok)
+  (setq ok T)
+  (foreach item pairs
+    (setq actual (assoc (car item) attrs))
+    (if (or (null actual) (/= (cdr actual) (cdr item)))
+      (setq ok nil)
+    )
+  )
+  ok
+)
+
+(defun LT2:write-attribute-pairs (ins pairs / item ok attrs)
+  ;; Write and read back every requested attribute before reporting success.
+  (setq ok T)
+  (foreach item pairs
+    (if ok
+      (if (not (LT2:set-attribute-value ins (car item) (cdr item)))
+        (setq ok nil)
+      )
+    )
+  )
+  (if ok
+    (progn
+      (setq attrs (LT2:read-attributes ins))
+      (LT2:attribute-pairs-match-p attrs pairs)
+    )
+    nil
+  )
 )
 
 (defun LT2:tag-number (txt code / prefix suffix)
@@ -1311,6 +1371,178 @@
             (princ "\nCould not create the replacement V5 bubble; original retained."))
           nil)))
   )
+)
+
+(defun c:TAGCOPYDATA (/ *error* olderr filter source-ss source source-data source-attrs source-meta source-id source-tag
+                       dest-ss i en attrs old-meta old-id targets invalid source-skipped item answer
+                       touched updated failed rollback-failed write-result new-attrs)
+  ;; Copy only descriptive metadata. Never copy ASSETCODE, ASSETNO or ASSETTAG.
+  (setq olderr *error*
+        filter '((0 . "INSERT") (2 . "LT_ASSET_BUBBLE_V5,LT_ASSET_BUBBLE_V4"))
+        touched nil)
+  (defun *error* (msg)
+    (if touched
+      (progn
+        (setq rollback-failed 0)
+        (foreach item touched
+          (if (not (LT2:write-attribute-pairs (car item) (cadr item)))
+            (setq rollback-failed (1+ rollback-failed))
+          )
+        )
+        (if (> rollback-failed 0)
+          (princ (strcat "\nTAGCOPYDATA error recovery: rollback failures = "
+                         (itoa rollback-failed) ". Inspect the affected bubbles."))
+          (princ "\nTAGCOPYDATA error recovery: original destination metadata restored.")
+        )
+      )
+    )
+    (if olderr (setq *error* olderr))
+    (if (and msg (not (wcmatch (strcase msg) "*CANCEL*,*QUIT*")))
+      (princ (strcat "\nTAGCOPYDATA error: " msg))
+    )
+    (princ)
+  )
+
+  (princ "\nSelect ONE source V4/V5 asset bubble: ")
+  (setq source-ss (ssget "_:S" filter))
+  (cond
+    ((null source-ss)
+      (princ "\nNo source asset bubble selected. Nothing changed.")
+    )
+    (T
+      (setq source (ssname source-ss 0)
+            source-data (entget source)
+            source-attrs (LT2:read-attributes source)
+            source-meta (LT2:metadata-pairs-from-attrs source-attrs)
+            source-id (LT2:identity-pairs-from-attrs source-attrs)
+            source-tag (cdr (assoc "ASSETTAG" source-attrs)))
+      (cond
+        ((or (null source-meta) (null source-id))
+          (princ "\nThe source bubble is missing one or more required attributes. Nothing changed.")
+        )
+        (T
+          (princ
+            (strcat "\nSource: "
+                    (if (and source-tag (/= source-tag "")) source-tag
+                      (strcat (cdr (assoc "ASSETCODE" source-attrs)) "-"
+                              (cdr (assoc "ASSETNO" source-attrs))))))
+          (princ "\nMetadata to copy:")
+          (foreach item source-meta
+            (princ (strcat "\n  " (car item) " = "
+                           (if (= (cdr item) "") "<blank>" (cdr item))))
+          )
+          (princ "\nSelect one or more destination V4/V5 bubbles: ")
+          (setq dest-ss (ssget filter)
+                i 0
+                targets nil
+                invalid nil
+                source-skipped 0)
+          (if (null dest-ss)
+            (princ "\nNo destination bubbles selected. Nothing changed.")
+            (progn
+              (while (< i (sslength dest-ss))
+                (setq en (ssname dest-ss i))
+                (if (eq en source)
+                  (setq source-skipped (1+ source-skipped))
+                  (progn
+                    (setq attrs (LT2:read-attributes en)
+                          old-meta (LT2:metadata-pairs-from-attrs attrs)
+                          old-id (LT2:identity-pairs-from-attrs attrs))
+                    (if (and old-meta old-id)
+                      (setq targets
+                        (append targets (list (list en old-meta old-id))))
+                      (setq invalid (cons en invalid))
+                    )
+                  )
+                )
+                (setq i (1+ i))
+              )
+              (cond
+                (invalid
+                  (princ (strcat "\n" (itoa (length invalid))
+                                 " destination bubble(s) are missing required attributes."))
+                  (princ "\nNo changes were made. Select only valid V4/V5 asset bubbles.")
+                )
+                ((null targets)
+                  (princ "\nNo valid destination bubbles remain after excluding the source. Nothing changed.")
+                )
+                (T
+                  (princ (strcat "\nDestination bubbles: " (itoa (length targets))))
+                  (if (> source-skipped 0)
+                    (princ "\nThe source bubble was excluded from the destination list.")
+                  )
+                  (princ "\nOnly the seven descriptive fields will be overwritten.")
+                  (princ "\nEach destination keeps its own ASSETCODE, ASSETNO and ASSETTAG.")
+                  (initget "Yes No")
+                  (setq answer
+                    (getkword "\nCopy source metadata to all destinations? [Yes/No] <No>: "))
+                  (if (= answer "Yes")
+                    (progn
+                      (setq touched nil
+                            updated 0
+                            failed nil)
+                      (foreach item targets
+                        (if (not failed)
+                          (progn
+                            ;; Record originals before the first write so rollback
+                            ;; includes a destination partially changed on failure.
+                            (setq touched
+                              (cons (list (car item) (cadr item)) touched))
+                            (setq write-result
+                              (vl-catch-all-apply
+                                'LT2:write-attribute-pairs
+                                (list (car item) source-meta)))
+                            (setq new-attrs (LT2:read-attributes (car item)))
+                            (if (or (vl-catch-all-error-p write-result)
+                                    (not write-result)
+                                    (not (LT2:attribute-pairs-match-p new-attrs source-meta))
+                                    (not (LT2:attribute-pairs-match-p new-attrs (caddr item))))
+                              (setq failed T)
+                              (setq updated (1+ updated))
+                            )
+                          )
+                        )
+                      )
+                      (if failed
+                        (progn
+                          (setq rollback-failed 0)
+                          (foreach item touched
+                            (if (not
+                                  (vl-catch-all-apply
+                                    'LT2:write-attribute-pairs
+                                    (list (car item) (cadr item))))
+                              (setq rollback-failed (1+ rollback-failed))
+                            )
+                          )
+                          (setq touched nil)
+                          (princ "\nA metadata update or verification failed. Rollback was attempted for every destination.")
+                          (if (= rollback-failed 0)
+                            (princ "\nAll destination metadata values were restored.")
+                            (princ (strcat "\nRollback failures: " (itoa rollback-failed)
+                                           ". Inspect the drawing before continuing."))
+                          )
+                        )
+                        (progn
+                          (setq touched nil)
+                          (princ (strcat "\nSuccessfully copied metadata to "
+                                         (itoa updated) " destination bubble(s)."))
+                          (princ "\nASSETCODE, ASSETNO and ASSETTAG were preserved on every destination.")
+                          (princ "\nRun TAGCHECK if you want to inspect the drawing.")
+                        )
+                      )
+                    )
+                    (princ "\nCopy cancelled. No attributes were changed.")
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+  (if olderr (setq *error* olderr))
+  (princ)
 )
 
 (defun c:TAGUPGRADE (/ *error* olderr ss answer oldlayer oldattreq oldattdia i en data upgraded skipped csvpath csvrows defaultcsv has-v3 scanidx preserved *LT2_UPGRADE_IMPORTED* *LT2_UPGRADE_NO_MATCH* *LT2_UPGRADE_PRESERVED*)
