@@ -1,6 +1,6 @@
 ;; LT Asset Tagger - version 2.0.1
 ;; DWG-first asset records using native block attributes.
-;; Commands: TAG, TAGEDIT, TAGCOPYDATA, TAGUPGRADE, TAGRENUMBER, TAGSELECT,
+;; Commands: TAG, TAGEDIT, TAGCOPYDATA, TAGIMPORT, TAGUPGRADE, TAGRENUMBER, TAGSELECT,
 ;;           TAGSCALE, TAGRESCALE, TAGFORMAT, TAGLINEWEIGHT, TAGCHECK, TAGEXPORTSETUP, TAGEXPORT
 ;; Requires AutoCAD for Windows with Visual LISP / ActiveX support.
 ;; Excel is NOT required for tagging or editing. Data Extraction creates XLSX exports.
@@ -1774,7 +1774,7 @@
                       fieldMap drawingMap item mapEntry entities en attrs oldMeta identity
                       newPairs changedPairs plans unmatched duplicateDrawing duplicateCsv
                       invalidDest unchanged previewIndex answer touched updated failed
-                      rollbackFailures writeResult currentAttrs importRow)
+                      rollbackFailures writeResult currentAttrs importRow previewPair previewOldValue)
   ;; Excel Data Extraction is export-only. This command imports a reviewed CSV snapshot
   ;; back into existing V4/V5 block references, keyed by ASSETTAG.
   (setq olderr *error*
@@ -1867,20 +1867,26 @@
           (princ "\nASSETCODE, ASSETNO and ASSETTAG will never be changed.")
           (if plans
             (progn
-              (princ "\nPreview (first 15 rows):")
+              (princ "\nPreview (first 10 assets, with changed values):")
               (setq previewIndex 0)
               (foreach item plans
-                (if (< previewIndex 15)
+                (if (< previewIndex 10)
                   (progn
-                    (princ
-                      (strcat "\n  " (nth 4 item)
-                              " - fields changed: " (itoa (length (nth 3 item)))))
+                    (princ (strcat "\n  " (nth 4 item)))
+                    (foreach previewPair (nth 3 item)
+                      (setq previewOldValue (cdr (assoc (car previewPair) (cadr item))))
+                      (princ
+                        (strcat "\n    " (car previewPair) ": "
+                                (if (= previewOldValue "") "<blank>" previewOldValue)
+                                " -> "
+                                (if (= (cdr previewPair) "") "<blank>" (cdr previewPair))))
+                    )
                     (setq previewIndex (1+ previewIndex))
                   )
                 )
               )
-              (if (> (length plans) 15)
-                (princ (strcat "\n  ... and " (itoa (- (length plans) 15)) " more."))
+              (if (> (length plans) 10)
+                (princ (strcat "\n  ... and " (itoa (- (length plans) 10)) " more asset(s)."))
               )
               (princ "\nSave a backup before confirming a large import.")
               (initget "Yes No")
