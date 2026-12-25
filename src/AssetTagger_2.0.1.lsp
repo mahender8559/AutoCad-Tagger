@@ -1638,7 +1638,7 @@
             invalid 0
             total 0
             rowNumber 1
-            maxIndex tagIndex)
+            maxIndex (if tagIndex tagIndex -1))
       (foreach item fieldSpecs
         (setq colIndex
           (LT2:find-import-header-index
@@ -1839,12 +1839,7 @@
                       oldMeta (LT2:metadata-pairs-from-attrs attrs)
                       identity (LT2:identity-pairs-from-attrs attrs)
                       newPairs (nth 2 item))
-                (if (or (null oldMeta) (null identity)
-                        (not
-                          (LT2:attribute-pairs-match-p
-                            attrs
-                            (mapcar '(lambda (pair) (cons (car pair) (cdr (assoc (car pair) oldMeta))))
-                                    newPairs))))
+                (if (or (null oldMeta) (null identity))
                   (setq invalidDest (1+ invalidDest))
                   (progn
                     (setq changedPairs (LT2:changed-import-pairs oldMeta newPairs))
