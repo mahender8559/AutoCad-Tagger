@@ -1373,9 +1373,9 @@
   )
 )
 
-(defun c:TAGCOPYDATA (/ *error* olderr filter source-ss source source-data source-attrs source-meta source-id source-tag
+(defun c:TAGCOPYDATA (/ *error* olderr filter source-ss source source-attrs source-meta source-id source-tag
                        dest-ss i en attrs old-meta old-id targets invalid source-skipped item answer
-                       touched updated failed rollback-failed write-result new-attrs)
+                       touched updated failed rollback-failed rollback-result write-result new-attrs)
   ;; Copy only descriptive metadata. Never copy ASSETCODE, ASSETNO or ASSETTAG.
   (setq olderr *error*
         filter '((0 . "INSERT") (2 . "LT_ASSET_BUBBLE_V5,LT_ASSET_BUBBLE_V4"))
@@ -1385,7 +1385,12 @@
       (progn
         (setq rollback-failed 0)
         (foreach item touched
-          (if (not (LT2:write-attribute-pairs (car item) (cadr item)))
+          (setq rollback-result
+            (vl-catch-all-apply
+              'LT2:write-attribute-pairs
+              (list (car item) (cadr item))))
+          (if (or (vl-catch-all-error-p rollback-result)
+                  (not rollback-result))
             (setq rollback-failed (1+ rollback-failed))
           )
         )
@@ -1411,7 +1416,6 @@
     )
     (T
       (setq source (ssname source-ss 0)
-            source-data (entget source)
             source-attrs (LT2:read-attributes source)
             source-meta (LT2:metadata-pairs-from-attrs source-attrs)
             source-id (LT2:identity-pairs-from-attrs source-attrs)
@@ -1507,10 +1511,12 @@
                         (progn
                           (setq rollback-failed 0)
                           (foreach item touched
-                            (if (not
-                                  (vl-catch-all-apply
-                                    'LT2:write-attribute-pairs
-                                    (list (car item) (cadr item))))
+                            (setq rollback-result
+                              (vl-catch-all-apply
+                                'LT2:write-attribute-pairs
+                                (list (car item) (cadr item))))
+                            (if (or (vl-catch-all-error-p rollback-result)
+                                    (not rollback-result))
                               (setq rollback-failed (1+ rollback-failed))
                             )
                           )
@@ -2202,5 +2208,5 @@
   (princ)
 )
 
-(princ "\nLT Asset Tagger 2.0.1 loaded. Commands: TAG, TAGEDIT, TAGUPGRADE, TAGRENUMBER, TAGSELECT, TAGSCALE, TAGRESCALE, TAGFORMAT, TAGLINEWEIGHT, TAGCHECK, TAGCODESETUP, TAGSYNC, TAGEXPORTSETUP, TAGEXPORT.")
+(princ "\nLT Asset Tagger 2.0.1 loaded. Commands: TAG, TAGEDIT, TAGCOPYDATA, TAGUPGRADE, TAGRENUMBER, TAGSELECT, TAGSCALE, TAGRESCALE, TAGFORMAT, TAGLINEWEIGHT, TAGCHECK, TAGCODESETUP, TAGSYNC, TAGEXPORTSETUP, TAGEXPORT.")
 (princ)
