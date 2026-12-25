@@ -102,4 +102,4 @@ The previous Excel-connected workflow is retained in [src/AssetTagger.lsp](src/A
 
 ## Development status
 
-**v2.0.1 V5 source has been statically checked for balanced parentheses and terminated strings. The user previously confirmed that V4 hidden attributes are visible in Properties and persist after closing/reopening the DWG, and that code-description lookup works. V5 layout creation/migration, TAGSELECT, lowest-free numbering, TAGRENUMBER and the LISP-driven export sequence still require runtime testing in AutoCAD.** Follow the test plan on a copy of a drawing before using it on production P&IDs.
+**v2.0.1 V5 source has been statically checked for balanced parentheses and terminated strings. The user previously confirmed that V4 hidden attributes are visible in Properties and persist after closing/reopening the DWG, and that code-description lookup works. V5 layout creation/migration, TAGCOPYDATA, TAGSELECT, lowest-free numbering, TAGRENUMBER and the LISP-driven export sequence still require runtime testing in AutoCAD.** Follow the test plan on a copy of a drawing before using it on production P&IDs.
