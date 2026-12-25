@@ -21,6 +21,7 @@ AutoLISP tools for creating P&ID asset bubbles and storing asset metadata direct
 - `TAGSELECT` — select V3/V4/V5 asset bubbles by any stored attribute, with multiple exact-match filters combined using AND.
 - `TAGEXPORTSETUP` — associate a saved AutoCAD Data Extraction template with the current DWG.
 - `TAGEXPORT` — run the saved Data Extraction template and export an XLSX asset register.
+- `TAGIMPORT` — import edited CSV register values back into existing V4/V5 bubbles by unique `ASSETTAG`, with preview, duplicate checks, confirmation and rollback.
 - `TAGCODESETUP` — associate an editable `Code,Description` CSV library with the current DWG.
 - `TAGSYNC` — explicitly update Description on selected V4/V5 bubbles from the current code library.
 
@@ -36,6 +37,14 @@ AutoLISP tools for creating P&ID asset bubbles and storing asset metadata direct
 - The data is stored in the DWG and is retained when the drawing is saved and reopened.
 - V3 and V4 definitions are left intact until selected references are migrated with `TAGUPGRADE`.
 - Excel is used only as an export target through AutoCAD's Data Extraction command.
+
+### Import edited asset data from Excel
+
+After exporting a register with `TAGEXPORT` or AutoCAD Data Extraction, edit the workbook in Excel and save a separate copy as **CSV UTF-8**. Run `TAGIMPORT` and select that CSV. It matches rows to existing V4/V5 references using `ASSETTAG`, scans model space and layouts, and previews changes before confirmation.
+
+The importer updates only metadata columns present in the CSV: `DESCRIPTION`, `LOCATION`, `MANUFACTURER`, `MODEL`, `DNSIZE`, `PNRATING`, and `COMMISSIONING`. Include only the metadata columns you intend to update, plus `ASSETTAG). A blank cell in a present column intentionally clears that attribute; an absent column is left unchanged. `ASSETCODE`, `ASSETNO`, and `ASSETTAG` are never modified.
+
+Rows with blank tags, duplicate ASSETTAG values in the CSV, duplicate ASSETTAG values in the drawing, or no matching block are reported and skipped. The importer verifies attribute values and destination identity after writing and attempts to roll back if a write fails. V3 bubbles must first be upgraded to V5 because V3 does not store the seven descriptive attributes.
 
 ### Copying a repeated substation or equipment group
 
