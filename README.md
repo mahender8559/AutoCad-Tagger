@@ -10,6 +10,7 @@ AutoLISP tools for creating P&ID asset bubbles and storing asset metadata direct
 
 - `TAG` — create a circular asset bubble. Prompts only for the asset code and insertion point; assigns the lowest unused positive number for that code in the current DWG and reuses deleted gaps.
 - `TAGEDIT` — displays the native Properties-palette editing instructions; AutoCAD's `EATTEDIT` is also available.
+- `TAGCOPYDATA` — copy Description, Location, Manufacturer, Model, DN Size, PN Rating and Commissioning from one V4/V5 bubble to multiple selected V4/V5 bubbles, preserving each destination's identity fields.
 - `TAGUPGRADE` — convert selected V3/V4 bubbles to the new V5 layout. V4 metadata is carried forward; V3 metadata can be imported from the legacy CSV by block handle. All migrated bubbles are normalized to 30 drawing units diameter at 1:1.
 - `TAGRENUMBER` — after using AutoCAD `COPY`, select only the copied V4/V5 bubbles to assign fresh per-code numbers while retaining all other metadata.
 - `TAGSCALE` — set and verify the drawing-wide default bubble scale for future `TAG` inserts; it does not resize existing bubbles.
@@ -55,6 +56,17 @@ Add more than one filter to narrow the results; all filters must match (AND logi
 ### Lineweight
 
 The asset bubble uses explicit 0.13 mm lineweight for the circle, fixed LT text, attribute definitions, block references and attached attribute references. After loading the updated LISP in an existing drawing, run `TAGLINEWEIGHT` once to normalize existing V3/V4/V5 bubbles across model space and layouts. New V5 definitions and new tags receive the same value automatically. The command does not change the layer's global lineweight or other drawing objects.
+
+### Copy descriptive attributes between bubbles
+
+Run `TAGCOPYDATA` to reuse metadata from an existing asset bubble. The command works across asset codes (for example, an IV source can copy its descriptive data to a different asset category).
+
+1. Select one source V4/V5 bubble.
+2. Select one or more destination V4/V5 bubbles.
+3. Review the source values and the destination count.
+4. Confirm **Yes** to copy, or choose **No** to cancel.
+
+Only these seven fields are copied: `DESCRIPTION`, `LOCATION`, `MANUFACTURER`, `MODEL`, `DNSIZE`, `PNRATING`, and `COMMISSIONING`. Blank source values are copied too, so they intentionally clear those fields on destinations. Each destination keeps its own `ASSETCODE`, `ASSETNO`, and `ASSETTAG`. The source is excluded if it is included in the destination selection. The command validates all selected destinations before writing, reads values back after changes, and attempts to restore all destination metadata if any update fails. V3 blocks are not eligible because they do not store the seven metadata fields.
 
 ### V5 layout and migrating existing bubbles
 
