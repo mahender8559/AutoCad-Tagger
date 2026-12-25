@@ -42,7 +42,7 @@ AutoLISP tools for creating P&ID asset bubbles and storing asset metadata direct
 
 After exporting a register with `TAGEXPORT` or AutoCAD Data Extraction, edit the workbook in Excel and save a separate copy as **CSV UTF-8**. Run `TAGIMPORT` and select that CSV. It matches rows to existing V4/V5 references using `ASSETTAG`, scans model space and layouts, and previews changes before confirmation.
 
-The importer updates only metadata columns present in the CSV: `DESCRIPTION`, `LOCATION`, `MANUFACTURER`, `MODEL`, `DNSIZE`, `PNRATING`, and `COMMISSIONING`. Include only the metadata columns you intend to update, plus `ASSETTAG). A blank cell in a present column intentionally clears that attribute; an absent column is left unchanged. `ASSETCODE`, `ASSETNO`, and `ASSETTAG` are never modified.
+The importer updates only metadata columns present in the CSV: `DESCRIPTION`, `LOCATION`, `MANUFACTURER`, `MODEL`, `DNSIZE`, `PNRATING`, and `COMMISSIONING`. Include only the metadata columns you intend to update, plus the `ASSETTAG` key column. A blank cell in a present column intentionally clears that attribute; an absent column is left unchanged. `ASSETCODE`, `ASSETNO`, and `ASSETTAG` are never modified.
 
 Rows with blank tags, duplicate ASSETTAG values in the CSV, duplicate ASSETTAG values in the drawing, or no matching block are reported and skipped. The importer verifies attribute values and destination identity after writing and attempts to roll back if a write fails. V3 bubbles must first be upgraded to V5 because V3 does not store the seven descriptive attributes.
 
@@ -111,4 +111,4 @@ The previous Excel-connected workflow is retained in [src/AssetTagger.lsp](src/A
 
 ## Development status
 
-**v2.0.1 V5 source has been statically checked for balanced parentheses and terminated strings. The user previously confirmed that V4 hidden attributes are visible in Properties and persist after closing/reopening the DWG, and that code-description lookup works. V5 layout creation/migration, TAGCOPYDATA, TAGSELECT, lowest-free numbering, TAGRENUMBER and the LISP-driven export sequence still require runtime testing in AutoCAD.** Follow the test plan on a copy of a drawing before using it on production P&IDs.
+**v2.0.1 V5 source has been statically checked for balanced parentheses and terminated strings. The user previously confirmed that V4 hidden attributes are visible in Properties and persist after closing/reopening the DWG, and that code-description lookup works. V5 layout creation/migration, TAGCOPYDATA, TAGIMPORT, TAGSELECT, lowest-free numbering, TAGRENUMBER and the LISP-driven export sequence still require runtime testing in AutoCAD.** Follow the test plan on a copy of a drawing before using it on production P&IDs.
