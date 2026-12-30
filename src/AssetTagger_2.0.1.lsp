@@ -330,8 +330,19 @@
   (and ok prefix-found)
 )
 
-(defun LT2:ensure-block (/ r ok field)
-  (if (not (tblsearch "BLOCK" *LT2_BLOCK*))
+(defun LT2:ensure-block (/ r ok field style-ready)
+  ;; Ensure the text style exists BEFORE opening the entmake BLOCK/ENDBLK
+  ;; sequence. entmake can construct only one complex entity at a time.
+  (setq style-ready
+    (if (tblsearch "BLOCK" *LT2_BLOCK*)
+      T
+      (LT2:ensure-text-style)))
+  (if (not style-ready)
+    (setq *LT2_LAST_ERROR*
+      (strcat "Could not prepare text style " *LT2_TEXT_STYLE*
+              " before creating the V5 block. Confirm that "
+              *LT2_FONT_FILE* " is available in AutoCAD's support paths.")))
+  (if (and style-ready (not (tblsearch "BLOCK" *LT2_BLOCK*)))
     (progn
       (setq r *LT2_BUBBLE_RADIUS*
             ok T)
@@ -370,10 +381,10 @@
       (if (not (LT2:make-block-text *LT2_PREFIX* 0.0 *LT2_TOP_TEXT_Y* *LT2_TEXT_HEIGHT*))
         (setq ok nil)
       )
-      (if (not (LT2:make-attdef "ASSETCODE" "Asset code" "TT" *LT2_CODE_TEXT_Y* 0))
+      (if (not (LT2:make-attdef "ASSETCODE" "Asset code" "TT" 0.0 *LT2_CODE_TEXT_Y* 0))
         (setq ok nil)
       )
-      (if (not (LT2:make-attdef "ASSETNO" "Asset number" "001" *LT2_NUMBER_TEXT_Y* 0))
+      (if (not (LT2:make-attdef "ASSETNO" "Asset number" "001" 0.0 *LT2_NUMBER_TEXT_Y* 0))
         (setq ok nil)
       )
       ;; Full formatted identifier is retained as a hidden export-friendly field.
@@ -408,23 +419,24 @@
       )
     )
   )
-  (if (LT2:block-has-required-attributes)
-    (if (and (LT2:ensure-text-style)
-             (LT2:apply-v5-text-format)
-             (LT2:apply-block-definition-lineweight *LT2_BLOCK*))
-      T
-      (progn
-        (if (null *LT2_LAST_ERROR*)
-          (setq *LT2_LAST_ERROR* "Could not apply ACISOTS text formatting and 0.13 mm lineweight to the V5 block definition."))
-        nil))
-    (progn
+  (cond
+    ((not style-ready) nil)
+    ((LT2:block-has-required-attributes)
+      (if (and (LT2:ensure-text-style)
+               (LT2:apply-v5-text-format)
+               (LT2:apply-block-definition-lineweight *LT2_BLOCK*))
+        T
+        (progn
+          (if (null *LT2_LAST_ERROR*)
+            (setq *LT2_LAST_ERROR*
+              "Could not apply ACISOTS text formatting and 0.13 mm lineweight to the V5 block definition."))
+          nil)))
+    (T
       (setq *LT2_LAST_ERROR*
         (strcat "Block " *LT2_BLOCK*
                 " already exists but is missing one or more required attribute definitions. "
                 "Do not insert tags with this block; restore the V2.0.1 V5 definition first."))
-      nil
-    )
-  )
+      nil))
 )
 
 (defun LT2:read-attributes (ins / item data tag value result)
