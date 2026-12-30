@@ -25,6 +25,12 @@ AutoLISP tools for creating P&ID asset bubbles and storing asset metadata direct
 - `TAGCODESETUP` — associate an editable `Code,Description` CSV library with the current DWG.
 - `TAGSYNC` — explicitly update Description on selected V4/V5 bubbles from the current code library.
 
+### First use in a new drawing
+
+The first `TAG` in a drawing creates the V5 block definition. The current source pre-creates the `ACISOTS` text style before starting the BLOCK/ENDBLK `entmake` sequence and supplies all six arguments required by the attribute-definition helper. This protects the clean-drawing path; an older drawing with V5 already defined does not exercise that creation path.
+
+If an earlier source version stopped with `too few arguments` followed by `Cannot nest Block Definitions`, press Esc until AutoCAD returns to `Command:`, then enter `(entmake)` once to cancel the unfinished complex-entity definition before reloading the corrected source. Autodesk documents this no-argument call as the way to cancel an incomplete `entmake` complex entity. <Cite refs={["turn327770search1","turn327770search6"]}/>
+
 ### v2.0.1 block and data structure
 
 - Current block: `LT_ASSET_BUBBLE_V5`; layer: `ASSET-TAGS`.
